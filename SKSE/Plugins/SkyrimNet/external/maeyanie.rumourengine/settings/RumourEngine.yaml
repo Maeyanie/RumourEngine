@@ -1,6 +1,6 @@
 plugin:
   name: RumourEngine
-  version: "1.1.0"
+  version: "1.2.0"
   description: "Rumour mills: groups of people rumours spread between, retold as they go"
   icon: "\U0001F5E3"
 
@@ -369,8 +369,8 @@ schema:
     - name: "Days after it goes round elsewhere"
       path: "holdback.after_days"
       type: "float"
-      description: "Game days after the rumour reached a group none of theirs belongs to, before it comes back to them as talk from there."
-      defaultValue: 0.5
+      description: "Game days after the rumour reached a group none of theirs belongs to, before it comes back to them as talk from there (0.125 = 3 game hours)."
+      defaultValue: 0.125
       min: 0.0
       max: 30.0
       category: "Hold-back"
@@ -378,8 +378,8 @@ schema:
     - name: "Days when it never leaves"
       path: "holdback.local_days"
       type: "float"
-      description: "Game days after it started, when it never got beyond their own groups, before they hear it anyway."
-      defaultValue: 2.0
+      description: "Game days after it started before they may hear it anyway, from their own people (0.125 = 3 game hours). Someone who was there never takes it as hearsay, and while it is held nobody gossips about it within their earshot."
+      defaultValue: 0.125
       min: 0.0
       max: 60.0
       category: "Hold-back"

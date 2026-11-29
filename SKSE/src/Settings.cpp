@@ -79,8 +79,8 @@ namespace RumourEngine::Settings {
         std::atomic<bool>      g_rememberTelling = true;
         std::atomic<bool>      g_skipDead = true;
         std::atomic<bool>      g_holdback = true;
-        std::atomic<double>    g_holdbackAfter = 0.5;
-        std::atomic<double>    g_holdbackLocal = 2.0;
+        std::atomic<double>    g_holdbackAfter = 0.125;
+        std::atomic<double>    g_holdbackLocal = 0.125;
         std::atomic<double>    g_holdbackThere = 0.5;
         std::atomic<int>       g_maxSeeds = 6;
         std::atomic<double>    g_settleHours = 24.0;
@@ -139,8 +139,8 @@ namespace RumourEngine::Settings {
         g_rememberTelling = ReadBool("harvest.remember_telling", true);
         g_skipDead = ReadBool("harvest.skip_dead", true);
         g_holdback = ReadBool("holdback.enabled", true);
-        g_holdbackAfter = std::clamp(ReadDouble("holdback.after_days", 0.5), 0.0, 30.0);
-        g_holdbackLocal = std::clamp(ReadDouble("holdback.local_days", 2.0), 0.0, 60.0);
+        g_holdbackAfter = std::clamp(ReadDouble("holdback.after_days", 0.125), 0.0, 30.0);
+        g_holdbackLocal = std::clamp(ReadDouble("holdback.local_days", 0.125), 0.0, 60.0);
         g_holdbackThere = std::clamp(ReadDouble("holdback.there_hours", 0.5), 0.0, 6.0);
         g_settleHours = std::clamp(ReadDouble("settle.hours", 24.0), 1.0, 240.0);
         g_settleMaxDays = std::clamp(ReadDouble("settle.max_days", 3.0), 0.25, 30.0);

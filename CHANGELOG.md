@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.2.0
+
+- **Followers with a faction of their own.** Sofia, travelling with the
+  player, told a caged prisoner that "people in Whiterun are saying" the
+  player had killed Sinding, which she had done with them. Her mod keeps her
+  in its own faction rather than `CurrentFollowerFaction`, and clears her
+  teammate flag while she idles near a player who has stopped. So whenever the
+  player stood still she counted as a Whiterun local: given Whiterun's talk,
+  free to gossip, and her memories open to the harvest. `mills.ini` has a new
+  `[Party]` section for follower mods' own factions, with Sofia's in it, and
+  patches can add more. Someone seen following also stays in the party while
+  they're close to the player and not dismissed, whatever their mod does with
+  the flag.
+- **The party at a quest's ending.** Whoever was with the player when a quest
+  ended is left out of that rumour's talk, then and once they're dismissed.
+  They were there, and have their own memories of it.
+- **Your own story, told by you.** When someone's memory became a rumour, it
+  went back into their own bio as the talk going round, in its third-person
+  telling, and they could be picked to pass it on, so they could tell their
+  own story back as something they'd heard. A dismissed follower's adventures
+  came back to them the same way. Now the first telling is theirs, in their
+  own words, and they're the one who tells it, to the people around them,
+  gossip or not. Everyone else, their own town included, has it retold as
+  talk about what they told. Witnesses, and those who were with the player
+  when a quest ended, tell it as people who were there, not as hearsay.
+  Rumours already going round in a save are put right when it's loaded.
+- **No turning away mid-conversation.** A bard talking with the player turned
+  to someone else to pass on some gossip. The gossip starter waited only for
+  20 seconds of quiet, which a player typing a reply can leave. Now it waits
+  for 30 seconds of quiet, and a minute after the player last spoke or was
+  spoken to. Whoever the player has talked with in the last three minutes is
+  left out, neither telling nor told. The "most on their mind" line in bios
+  now says to wait for a natural pause, not to cut into another subject, and
+  the line the GameMaster reads says to wait until nobody's mid-conversation.
+- **API: `origin.teller`.** Names whose own first-person account a rumour's
+  `text` is: they tell it themselves, and every mill has it retold. Rumours
+  with one show `teller` in `GetRumour`.
+
 ## 1.1.0
 
 - **Skyrim 1.7.99 and 1.7.104.** RumourEngine now loads on them: it reads

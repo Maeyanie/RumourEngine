@@ -1,6 +1,7 @@
 #include "Delivery.h"
 #include "Gossip.h"
 #include "Mills.h"
+#include "Placements.h"
 #include "Runtime.h"
 #include "Settings.h"
 #include "SkyrimNet.h"
@@ -11,6 +12,20 @@ namespace RumourEngine::Delivery {
     namespace {
 
         constexpr RE::FormID kCurrentFollowerFaction = 0x0005C84E;
+        constexpr RE::FormID kDismissedFollowerFaction = 0x0005C84C;
+
+        // Someone last seen following stays in the party while this close to the player (half a
+        // cell): some follower mods clear the teammate flag while the follower idles around a
+        // player who has stopped (Sofia's sandbox), and they're no less in the party for it.
+        constexpr float kStillWithPlayer = 2048.0f;
+
+        /** Why someone counts as following: the game's own markers, a mills.ini [Party] faction
+         *  alone, or only being close to the player after one of those. */
+        enum class Why { Marked, Faction, Nearby };
+
+        std::mutex                                       g_partyLock;
+        std::unordered_map<RE::FormID, Why>              g_party;  // references seen following the player this session
+        std::set<std::pair<RE::FormID, Why>>             g_noted;  // logged once a session each
 
         // Who is in a scene, as SkyrimNet's own speaker selectors tell it. Local FormIDs.
         constexpr std::pair<RE::FormID, std::string_view> kSceneFactions[] = {
@@ -60,21 +75,134 @@ namespace RumourEngine::Delivery {
             logger::info("{} for {} ({:08X}):{}{}", what, NameOf(actor), actor->GetFormID(), text.empty() ? " (empty)" : "\n",
                          text);
         }
+
+        /** An actor's ranks in the factions that say whether they follow the player; -1 for none. */
+        struct FollowerRanks {
+            int current = -1;    // CurrentFollowerFaction
+            int dismissed = -1;  // DismissedFollowerFaction
+            int party = -1;      // the highest of the mills.ini [Party] factions
+        };
+
+        /** The base's factions come first and the reference's own changes after, so theirs win:
+         *  the Creation Kit puts anyone recruitable in CurrentFollowerFaction at -1, and recruiting
+         *  sets it to 0+. */
+        FollowerRanks RanksOf(RE::Actor* actor, const std::vector<RE::FormID>& partyFactions) {
+            FollowerRanks                           r;
+            std::vector<std::pair<RE::FormID, int>> party;
+            actor->VisitFactions([&](RE::TESFaction* f, std::int8_t rank) {
+                if (!f) return false;
+                const auto id = f->GetFormID();
+                if (id == kCurrentFollowerFaction) {
+                    r.current = rank;
+                } else if (id == kDismissedFollowerFaction) {
+                    r.dismissed = rank;
+                } else if (std::find(partyFactions.begin(), partyFactions.end(), id) != partyFactions.end()) {
+                    auto it = std::find_if(party.begin(), party.end(), [&](const auto& p) { return p.first == id; });
+                    if (it != party.end()) it->second = rank;
+                    else party.emplace_back(id, rank);
+                }
+                return false;
+            });
+            for (const auto& [id, rank] : party) r.party = std::max(r.party, rank);
+            return r;
+        }
+
+        /** How far from the player, in the same interior or worldspace; -1 if elsewhere, dead or disabled. */
+        float DistanceToPlayer(RE::Actor* actor) {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player || actor->IsDead() || actor->IsDisabled()) return -1.0f;
+            auto* here = player->GetParentCell();
+            auto* there = actor->GetParentCell();
+            if (!here || !there) return -1.0f;
+            if (here->IsInteriorCell() || there->IsInteriorCell()) {
+                if (here != there) return -1.0f;
+            } else if (player->GetWorldspace() != actor->GetWorldspace()) {
+                return -1.0f;
+            }
+            return player->GetPosition().GetDistance(actor->GetPosition());
+        }
+
+        /** Note why someone counts as following, the first time in a session it's for that reason. */
+        void NoteWhy(RE::Actor* actor, Why why, float distance) {
+            if (why == Why::Marked) return;
+            {
+                std::lock_guard lk(g_partyLock);
+                if (!g_noted.insert({ actor->GetFormID(), why }).second) return;
+            }
+            if (why == Why::Faction) {
+                logger::info("Party: {} ({:08X}) is following the player by a mills.ini [Party] faction", NameOf(actor), actor->GetFormID());
+            } else {
+                logger::info("Party: {} ({:08X}) has nothing marking them as following now, but is still in the party while close to "
+                             "the player ({:.0f} units away)",
+                             NameOf(actor), actor->GetFormID(), distance);
+            }
+        }
     }
 
     bool InPlayersCompany(RE::Actor* actor) {
-        if (!actor) return false;
-        if (actor->IsPlayerTeammate()) return true;
-        // The reference's own faction changes win: the Creation Kit puts anyone
-        // recruitable in CurrentFollowerFaction at -1, and recruiting sets it to 0+.
-        auto* follower = RE::TESForm::LookupByID<RE::TESFaction>(kCurrentFollowerFaction);
-        if (!follower) return false;
-        bool following = false;
-        actor->VisitFactions([&](RE::TESFaction* f, std::int8_t rank) {
-            if (f == follower) following = rank >= 0;
-            return false;
-        });
-        return following;
+        if (!actor || actor->IsPlayerRef()) return false;
+        static const std::vector<RE::FormID> kNone;
+        const auto set = Mills::Current();
+        const auto ranks = RanksOf(actor, set ? set->partyFactions : kNone);
+        const auto ref = actor->GetFormID();
+        // What the game and the follower mods say now: the teammate flag, CurrentFollowerFaction,
+        // or a follower mod's own faction from mills.ini [Party].
+        if (actor->IsPlayerTeammate() || ranks.current >= 0 || ranks.party >= 0) {
+            const auto why = actor->IsPlayerTeammate() || ranks.current >= 0 ? Why::Marked : Why::Faction;
+            {
+                std::lock_guard lk(g_partyLock);
+                g_party[ref] = why;
+            }
+            NoteWhy(actor, why, 0.0f);
+            return true;
+        }
+        // Seen following, this session or (as the last hourly look found) before it, and still
+        // close by: idling while the player has stopped, not dismissed. Dismissed for certain
+        // (the game's DismissedFollowerFaction), or gone off, ends it.
+        bool seen;
+        {
+            std::lock_guard lk(g_partyLock);
+            seen = g_party.contains(ref);
+        }
+        const auto* base = actor->GetActorBase();
+        if (!seen && !(base && Placements::Following(base->GetFormID()))) return false;
+        const float distance = DistanceToPlayer(actor);
+        if (ranks.dismissed < 0 && distance >= 0.0f && distance <= kStillWithPlayer) {
+            {
+                std::lock_guard lk(g_partyLock);
+                g_party[ref] = Why::Nearby;
+            }
+            NoteWhy(actor, Why::Nearby, distance);
+            return true;
+        }
+        bool was;
+        {
+            std::lock_guard lk(g_partyLock);
+            was = g_party.erase(ref) > 0;
+        }
+        if (was) {
+            logger::info("Party: {} ({:08X}) has left the player's company: {}", NameOf(actor), ref,
+                         ranks.dismissed >= 0 ? std::string("dismissed")
+                         : distance < 0.0f    ? std::string("not where the player is")
+                                              : fmt::format("{:.0f} units away, and nothing marks them as following", distance));
+        }
+        return false;
+    }
+
+    void ResetParty() {
+        std::lock_guard lk(g_partyLock);
+        g_party.clear();
+        g_noted.clear();
+    }
+
+    void WatchParty() {
+        auto* lists = RE::ProcessLists::GetSingleton();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!lists || !player || !player->Is3DLoaded()) return;
+        for (auto& handle : lists->highActorHandles) {
+            auto a = handle.get();
+            if (a && !a->IsDead()) InPlayersCompany(a.get());
+        }
     }
 
     bool InIntimateScene(RE::Actor* actor) {
@@ -113,26 +241,59 @@ namespace RumourEngine::Delivery {
     }
 
     std::optional<Rumours::Heard> PickTelling(RE::Actor* actor, double now) {
-        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor)) return std::nullopt;
-        const double gossip = GossipScore(actor);
-        if (gossip < Settings::MinTellerScore()) return std::nullopt;
+        auto all = PickTellings(actor, now, 1);
+        if (all.empty()) return std::nullopt;
+        return std::move(all.front());
+    }
+
+    std::vector<Rumours::Heard> PickTellings(RE::Actor* actor, double now, std::size_t max) {
+        std::vector<Rumours::Heard> out;
+        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor) || max == 0) return out;
         auto set = Mills::Current();
-        if (!set) return std::nullopt;
-        const auto  mills = set->MillsFor(actor);
-        const auto* base = actor->GetActorBase();
-        for (auto& h : Rumours::InMills(mills, actor->GetFormID(), base ? base->GetFormID() : 0, now, 8)) {
-            // Nobody gossips about themselves, and a story someone else has just told waits its turn.
-            if (h.aboutThem || Rumours::AiredByOtherRecently(h.id, actor->GetFormID())) continue;
-            // Nor about what they were part of: they speak of that from their own memory, not as talk.
-            if (Settings::HoldbackEnabled() && Rumours::IsInvolved(h.id, actor->GetFormID())) continue;
-            // A secret is only passed on by someone who gossips more readily than it is kept, and
-            // nor is anything a close mill heard.
-            if (const double keep = std::max(h.secrecy, set->SecrecyOf(h.mill)); keep > 0.0 && gossip <= keep) continue;
-            // Told often enough in the player's hearing: still known, no longer pressed on anyone.
-            if (const int limit = Settings::AiringsUntilStale(); limit > 0 && h.airings >= limit) continue;
-            return h;
+        if (!set) return out;
+        const double     gossip = GossipScore(actor);
+        const auto       mills = set->MillsFor(actor);
+        const auto*      base = actor->GetActorBase();
+        const RE::FormID self = actor->GetFormID(), selfBase = base ? base->GetFormID() : 0;
+        const int        limit = Settings::AiringsUntilStale();
+        // A secret is only passed on by someone who gossips more readily than it is kept, and nor is
+        // anything a close mill heard.
+        auto kept = [&](const Rumours::Heard& h) {
+            const double keep = std::max(h.secrecy, set->SecrecyOf(h.mill));
+            return keep > 0.0 && gossip <= keep;
+        };
+        // What they were there for comes first, but only from a gossip: it happened to them, or in
+        // front of them, and someone who isn't the kind to spread talk keeps it to their own memory
+        // (they may hear it back once it has gone round elsewhere). Their own story may well be about
+        // themselves. A story someone else has just told waits its turn, and one told often enough in
+        // the player's hearing is still known but no longer pressed on anyone.
+        if (gossip >= Settings::MinTellerScore()) for (auto& h : Rumours::FirstHand(mills, self, selfBase, now, 4)) {
+            if (Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
+            out.push_back(std::move(h));
+            if (out.size() >= max) return out;
         }
-        return std::nullopt;
+        if (gossip < Settings::MinTellerScore()) return out;
+        for (auto& h : Rumours::InMills(mills, self, selfBase, now, 8)) {
+            // Nobody gossips about themselves.
+            if (h.aboutThem || Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
+            // Nor what they were part of, once it comes back to them: they speak of that from their own
+            // memory, not as talk.
+            if (Settings::HoldbackEnabled() && Rumours::IsInvolved(h.id, self)) continue;
+            if (std::any_of(out.begin(), out.end(), [&](const Rumours::Heard& o) { return o.id == h.id; })) continue;
+            out.push_back(std::move(h));
+            if (out.size() >= max) return out;
+        }
+        return out;
+    }
+
+    /** The bio's line for what they'd tell next. Every turn sees it, so it says when: "given the
+     *  chance" was taken as any turn, the middle of someone else's subject included. */
+    static std::string KeenLine(const std::string& name, const Rumours::Heard& h) {
+        const std::string keen = "Most on " + name + "'s mind just now, and worth ";
+        const std::string when = " when the conversation reaches a natural pause, not in the middle of another subject";
+        if (h.own) return keen + "telling" + when + ", as " + name + " remembers it: " + h.text;
+        if (h.firstHand) return keen + "telling" + when + ", since " + name + " was there and saw it: " + h.text;
+        return keen + "bringing up" + when + ": " + h.text;
     }
 
     std::string BuildTalk(RE::Actor* actor) {
@@ -149,22 +310,31 @@ namespace RumourEngine::Delivery {
         const std::size_t cap = static_cast<std::size_t>(std::max(1, Settings::MaxRumoursPerPrompt()));
         // What a client marked as fact is what they know, not talk: its own list, with its own cap.
         std::vector<Rumours::Heard> facts, talk;
+        const auto pick = PickTelling(actor, now);
         for (auto& h : Rumours::InMills(mills, actor->GetFormID(), base ? base->GetFormID() : 0, now, cap * 2)) {
+            // What they'd tell as someone who was there has its own line, below: not again as talk.
+            if (pick && pick->firstHand && h.id == pick->id) continue;
             auto& list = h.fact ? facts : talk;
             if (list.size() < cap) list.push_back(std::move(h));
         }
-        if (facts.empty() && talk.empty()) return "";
 
         // The GameMaster can start a conversation without a topic, so the reason a
         // gossip was picked has to be in their own bio, or it never gets said. It is
-        // marked where it is listed, and only spelled out on its own when it isn't.
-        const auto        pick = PickTelling(actor, now);
-        const std::string keen = "Most on " + name + "'s mind just now, and worth bringing up given the chance: ";
-        bool              listed = false;
-        auto              line = [&](const Rumours::Heard& h) {
-            if (pick && h.id == pick->id) {
+        // marked where it is listed, and only spelled out on its own when it isn't:
+        // always, for what they were there for, which isn't talk to them.
+        if (facts.empty() && talk.empty() && !pick) return "";
+        bool listed = false;
+        auto line = [&](const Rumours::Heard& h) -> std::string {
+            // What they'd tell as someone who was there is its own line, below: not again as talk.
+            if (pick && h.id == pick->id && !pick->firstHand) {
                 listed = true;
-                return "- " + keen + h.text + "\n";
+                return "- " + KeenLine(name, h) + "\n";
+            }
+            // Hold-back: something they saw themselves, as other people now tell it. They know better.
+            if (h.wasThere) {
+                return "- Something " + name + " saw for themselves, as people in " + PlaceOf(h.from.empty() ? h.mill : h.from) +
+                       " are now telling it (" + name + " knows what really happened, and may set the story straight): " + h.text +
+                       "\n";
             }
             // Hold-back: it has come back to them from another group's talk.
             if (!h.from.empty()) {
@@ -196,7 +366,7 @@ namespace RumourEngine::Delivery {
                   " knows that.\n";
             for (const auto& h : talk) md += line(h);
         }
-        if (pick && !listed) md += "\n" + keen + pick->text + "\n";
+        if (pick && !listed) md += (md.empty() ? "" : "\n") + KeenLine(name, *pick) + "\n";
         return md;
     }
 
@@ -204,7 +374,13 @@ namespace RumourEngine::Delivery {
         auto pick = PickTelling(actor, Rumours::Now());
         if (!pick) return "";
         // A pointer, not the story: the whole of it is in their bio.
-        return "Also keen to pass on the talk in " + PlaceOf(pick->mill) + ": " + Shorten(pick->text, 110);
+        // The GameMaster and the speaker selector read it: only once nobody's mid-conversation.
+        if (pick->firstHand) {
+            return "Also keen to tell about something they were there for, once nobody's in the middle of a conversation: " +
+                   Shorten(pick->text, 110);
+        }
+        return "Also keen to pass on the talk in " + PlaceOf(pick->mill) + ", once nobody's in the middle of a conversation: " +
+               Shorten(pick->text, 110);
     }
 
     void RegisterDecorators() {

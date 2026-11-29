@@ -152,15 +152,113 @@ the builder couldn't place who turns out to live somewhere. Going back home
 clears it. So ask for an actor's mills when you need them, rather than caching
 them for a whole session.
 
+**The player's party** is in no mill while it travels: its members aren't told
+the talk, don't tell it, and their memories wait until they're dismissed and
+settle. Someone is in the party when the game marks them as the player's
+teammate, or they're in `CurrentFollowerFaction` at rank 0 or more, or in a
+follower mod's own faction that `mills.ini` lists under `[Party]`
+(`mod = FactionEditorID, …`; Sofia's ships). Someone seen following also stays
+in the party while they're within half a cell of the player and not in
+`DismissedFollowerFaction`, since some follower mods clear the teammate flag
+while the follower idles. A follower mod with a faction of its own can ship
+`<Name>_mills.ini` with its `[Party]` line. When one of the player's quests
+ends, everyone in the party then is in that rumour's `known_better_by`.
+Everyone RumourEngine lists in its own rumours' `known_better_by` was there:
+the memory's owner and its witnesses, or the party. They aren't told it as
+talk, and the gossip starter can pick them to tell it as something they saw.
+
 ## C API
 
+Copy `RumourEngineAPI.h` into your project. It's in the download at
+`SKSE/Plugins/RumourEngine/RumourEngineAPI.h`, and in this repository at
+[SKSE/include/RumourEngineAPI.h](../SKSE/include/RumourEngineAPI.h). It finds
+RumourEngine at run time, so your mod builds without it and runs as before
+where it isn't installed.
+
+### Example
+
+This is everything a mod needs to send its rumours to RumourEngine when it's
+installed. Change `MyMod` to your mod's name. It uses nlohmann::json, but any
+JSON library will do, since the request is just a string.
+
 ```cpp
+// MyModRumours.h: RumourEngine as an optional dependency.
+#pragma once
+
 #include "RumourEngineAPI.h"
 
-if (RumourEngineAPI::Bind()) {
-    RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
+#include <nlohmann/json.hpp>
+
+namespace MyModRumours {
+    inline bool g_available = false;
+
+    // Call once, on SKSE's kDataLoaded message.
+    inline void Init() {
+        g_available = RumourEngineAPI::Bind() && RumourEngineAPI::GetApiVersion() >= 1;
+        if (g_available) SKSE::log::info("RumourEngine found: rumours will spread through its mills");
+    }
+
+    // Hands a rumour to RumourEngine. It starts with the people of `where`, spreads to other towns
+    // over the next days (further the more notable it is), and is retold in each town's own words.
+    // RumourEngine puts it in the bios of the people it has reached.
+    //
+    //   id          your own id for the rumour. Sending the same id again changes nothing.
+    //   text        the rumour as people tell it, in UTF-8.
+    //   where       where it's going round: any place in a town or farm, or elsewhere in a hold,
+    //               which starts it in the hold's capital. Null means wherever the player is (read
+    //               from the game, so call that from the main thread).
+    //   notability  0 to 1. As a guide, 0.3 stays in the town, 0.5 reaches the next hold, and 0.8
+    //               most of Skyrim within a week.
+    //
+    // Returns RumourEngine's id for the rumour, or 0 when RumourEngine isn't installed, no save is
+    // loaded yet, or it refused the rumour (RumourEngine.log says why).
+    inline std::int32_t Submit(const std::string& id, const std::string& text, RE::BGSLocation* where = nullptr,
+                               double notability = 0.4) {
+        if (!g_available || !RumourEngineAPI::IsReady()) return 0;
+        if (!where) {
+            if (auto* player = RE::PlayerCharacter::GetSingleton()) where = player->GetCurrentLocation();
+        }
+        if (!where) return 0;
+
+        nlohmann::json request = {
+            { "source", "MyMod" },
+            { "key", id },
+            { "text", text },
+            { "origin", { { "location", where->GetFormID() } } },
+            { "notability", notability },
+            { "if_absent", true },  // leave this out to replace a rumour already sent with this id
+        };
+        // Optional: who it's about, as form IDs. They hear it as "People are saying this about you".
+        // request["subjects"] = { actor->GetFormID() };
+
+        // error_handler_t::replace: a byte that isn't UTF-8 becomes U+FFFD instead of an exception.
+        const auto json = request.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+        return RumourEngineAPI::AddRumour(json.c_str());
+    }
 }
 ```
+
+```cpp
+// in SKSE's message listener
+case SKSE::MessagingInterface::kDataLoaded:
+    MyModRumours::Init();
+    break;
+
+// where a rumour is made
+MyModRumours::Submit(rumourId, rumourText, location, 0.4);
+```
+
+A location form is the simplest origin. RumourEngine walks up from it to the
+town or farm it's part of, and for a place in none, such as a cave or the
+wilds, starts the rumour in the hold's capital. AddRumour, below, has the
+other origins and every field. To hear what
+becomes of your rumours, register a listener as well (see Events):
+
+```cpp
+RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
+```
+
+### Functions
 
 | Function | Returns |
 | --- | --- |
@@ -193,6 +291,8 @@ if (RumourEngineAPI::Bind()) {
                                       //   { "settlement": "Solitude" } every mill of that town
                                       //   { "mills": ["whiterun.court", …] }
                                       //   { "hold": "Whiterun" } every mill in the hold
+                                      // and optionally "teller": form or name, whose own account
+                                      //   "text" is, in the first person (see Teller)
   "notability": 0.6,                  // 0–1, default 0.5: how far it travels and how long it stays fresh
   "secrecy": 0.0,                     // 0–1, default 0: how readily it is kept from outsiders
   "scope": "spread",                  // spread (default): hops on from the origin
@@ -224,6 +324,15 @@ if (RumourEngineAPI::Bind()) {
   `versions`. With `retell_origin: true` they retell it too, as the first hop,
   when someone there first needs it. Then `text` can be a plain account, or
   even data, that RumourEngine turns into talk.
+- **Teller.** `"origin": { "mills": [...], "teller": "Skyrim.esm:0x01A694" }`
+  says `text` is that person's own account, in the first person ("I saw…").
+  They tell it themselves: the gossip starter picks them to tell it to
+  someone near the player, as something they were there for, whether or not
+  they're much of a gossip, and their bio has it as theirs. Every mill, their
+  own included, has it retold in the third person, as talk about what they
+  told, as if `retell_origin` were set. They're added to `known_better_by`,
+  so it never reaches them as talk. RumourEngine's harvest seeds every
+  rumour this way, from the memory's owner. *Added after 1.1.0.*
 - **Which origin.** A location gives the one mill whose talk it belongs to: a
   castle's court, a barracks' garrison, else the town's commons. A settlement
   gives every mill of that town at once (commons, court, garrison,
@@ -367,7 +476,9 @@ if (RumourEngineAPI::Bind()) {
 ```
 
 A mill whose retelling isn't written yet shows the first telling as its
-`version`. `arrived` can be in the future, for a delay or a hop on its way.
+`version` (with its teller's name before it, for a first-person one).
+`arrived` can be in the future, for a delay or a hop on its way. A rumour
+with a teller also has `"teller": { "key", "form", "name" }`.
 
 `GetRumoursForActor(formId, max)` returns what the actor has heard of the talk
 going round their mills now: arrived, not stale, written, and got as far as

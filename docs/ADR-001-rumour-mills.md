@@ -512,8 +512,18 @@ companion back from the road is exactly who would tell everyone about them
 once the follower has been dismissed and has settled.
 
 1. **Notice the dismissal.** The harvest tick checks party membership: the
-   teammate flag, `CurrentFollowerFaction`, and SeverActions' own state if it
-   exposes one. The time each follower joined and left is recorded.
+   teammate flag, `CurrentFollowerFaction`, and the follower mods' own
+   factions that `mills.ini` `[Party]` names. Someone seen following stays in
+   the party while they're within half a cell of the player and not in
+   `DismissedFollowerFaction`: Sofia clears her teammate flag while she idles
+   near a player who has stopped, and keeps her own faction rather than
+   `CurrentFollowerFaction`, so until 2026-11-26 she counted as a Whiterun
+   local whenever the player stood still. Everyone loaded is looked at every
+   4 s, so a follower is seen following while the game still marks them: in
+   the first test, Melana's flag was cleared before anything had asked about
+   her, and the grace had nothing to go on. Factions a quest alias gives count
+   (Melana's PlayerFollowerFaction, from her follower alias, matched a test
+   `[Party]` line). The time each follower joined and left is recorded.
 2. **Give them time to get home.** Vanilla followers walk back to a fixed
    home, but follower mods commonly send them elsewhere. A follower counts as
    settled once they have been in the same settlement for `settle_hours` of
@@ -659,6 +669,12 @@ makes them rumours. *Built 2026-11-21, the user's idea before 1.0.*
   `promote` left on auto so the lasting question decides world knowledge
   later. If the telling fails three times, the journal is seeded instead,
   with `retell_origin`.
+- **The party** when it ended goes in `known_better_by`: they were there and
+  have their own memories of it, so the talk never comes back to them as
+  something they heard, then or after they're dismissed. *Added 2026-11-26:*
+  a player's Sofia, travelling with them, told a caged prisoner at Fort
+  Greymoor that "people in Whiterun are saying" the player killed Sinding,
+  which they had done together.
 - **Where it ended.** The player's location, else their cell's. In the
   wilderness, where cells carry none, it's the nearest exterior cell with
   one, up to 8 cells away. Failing that, it's the last location they were
@@ -856,6 +872,12 @@ The **GossipStarter** follows FactionEngine's version:
   may be told ([below](#who-can-be-told)), preferring one who hasn't heard it.
   It registers a `direct_narration` with the gossip as speaker.
 - **Never** into a conversation, a scene, combat, a menu, or anyone busy.
+  A quiet room is 30 real seconds since anyone spoke (20 until 2026-11-26),
+  and a minute since the player spoke or was spoken to. Whoever the player
+  talked with in the last three minutes is still in that conversation, and
+  neither tells nor is told. *Added 2026-11-26:* a player reported a bard
+  turning from their conversation to gossip to someone else. A pause of 20 s
+  while the player typed was enough, and the bard wasn't busy between turns.
   An OStim or SexLab scene counts too (`OStimExcitementFaction`,
   `SexLabAnimatingFaction`, as SkyrimNet's speaker selectors read them): no
   one in one starts a telling or is told one, the player included, and their
@@ -922,34 +944,49 @@ person it's about. So:
 
 #### Hold-back: the people it is about hear it last
 
-Talk about someone reaches them last, if at all, and a witness doesn't learn
-what they saw from the gossip. Without this, the mill a rumour starts in is
-the owner's own, so the person whose memory it came from, the subject named
-in it and anyone else who was there all have it in their bio as talk at
-once, and the starter will even pick them to be told or asked about it.
+1.2.0 keeps people who were there from taking their own story as hearsay:
+they tell it first-hand instead. Hold-back adds two things. The talk does
+reach them, a little later, as other people now tell it. And someone who
+isn't a gossip doesn't spread what they saw. Without it, the subject named
+in a rumour has it in their bio as talk at once, because the mill it starts
+in is the memory owner's, which is usually theirs too. The starter may also
+pick them to be told or asked about it.
 
 - **Who is involved.** A subject of the rumour; the person whose memory it
-  came from; a witness whose memory was matched to the same happening; and
-  anyone with a memory of their own from within `holdback.there_hours` (0.5)
-  of the seed memory, among the people it was first told to. The player
-  never is. Involvement is kept in the `involved` table; a database from
-  before it is rebuilt from `screened` at load (starters and their matched
-  memories; witnesses folded into a seed aren't recoverable).
-- **When it comes back to them.** Once it has been in a mill none of theirs
-  belongs to for `holdback.after_days` (0.5), they have it in that mill's
-  version, as word from that place. A rumour that never leaves their mills
-  reaches them anyway at `holdback.local_days` (2) old. Spreading,
-  `HasHeard` and screening's "same talk" are unchanged.
-- **Exempt.** Proclaimed rumours, `as_fact` versions and eager mills: news
-  everyone knows at once, or that is their own people's account.
-- **The starter** never tells it to someone it is held back from, nor airs
-  it while one of them is in earshot of the teller, and someone involved
-  never starts a telling of it.
+  came from; a witness whose memory was matched to the same happening; anyone
+  with a memory of their own from within `holdback.there_hours` (0.5) of the
+  seed memory, among the people it was first told to; and, for RumourEngine's
+  own rumours, everyone on its `known_better_by` (the party at a quest's end
+  included) and the teller. The player never is. Involvement is kept in the
+  `involved` table.
+- **When it comes back to them.** After `holdback.after_days` in a mill none
+  of theirs belongs to, or `holdback.local_days` after it started (both 0.125,
+  three game hours), it reaches them as talk, in the outside mill's version
+  when there is one. Someone who was there gets it marked as their own story
+  retold ("Something X saw for themselves, as people in Y are now telling
+  it"), never as news or as fact. Spreading, `HasHeard` and screening's "same
+  talk" are unchanged.
+- **Exempt.** Proclaimed rumours. `as_fact` versions and eager mills reach
+  subjects at once, being their own people's account. Witnesses wait there
+  too. A client's `known_better_by` keeps 1.2.0's behaviour: never shown as
+  talk.
+- **First-hand tellings come from gossips.** What they were there for is
+  told by someone at or above `starter.min_teller_score`, and never to anyone
+  else involved. Others keep it to their own memory.
+- **The starter** never tells a held-back person. It doesn't pass talk on
+  while one of them is in earshot of the teller; a first-hand telling may go
+  ahead, since the others were there. An involved person never starts a
+  telling of it as talk. A gossip whose first item can't be told here tries
+  their next.
+- **Why nothing was told.** The starter logs its reason now and then
+  ("Gossip starter: nothing told just now: ..."): cooling down, not quiet,
+  nobody free nearby, or per gossip in earshot, not a gossip, nothing fresh,
+  already told, held back, or nobody close to tell.
 - **One happening, one rumour.** Witnesses' memories of one happening often
   share no SkyrimNet event. Memories within `holdback.there_hours` of each
-  other, of people in a shared mill, that name someone in common (the player
-  aside), are folded into one rumour before anything is written, and a later
-  one reinforces the live rumour instead of seeding another.
+  other, from people in a shared mill, that name someone in common (the player
+  aside), are folded into one rumour before anything is written. A later one
+  reinforces the live rumour instead of seeding another.
 - **The dead** start no talk: `harvest.skip_dead` leaves their memories out.
 
 ### Lifecycle
@@ -1437,7 +1474,8 @@ C++ exists.
      happening the same `related_event_ids`, and `screened` keeps them for
      seeded memories. A later memory sharing one reinforces that rumour with
      no call: fresh again where it was, and first-hand (the first telling) in
-     the witness's mills where it wasn't.
+     the witness's mills where it wasn't. The witness joins its
+     `known_better_by`, since they saw it.
    - **Screening** is `decisions/rumourengine/screen_memories`, one request
      per person with up to `harvest.memories_per_actor` memories: `spread_m<k>`
      (noul), `tell_m<k>` (choice), `interest_m<k>` (score 1–5) and `same_m<k>`
@@ -1465,7 +1503,31 @@ C++ exists.
      memory (`telling`, `about` by per-memory subject key, `topics`) or
      `skip`, not JSON. Each becomes an `AddRumour` from source `RumourEngine`,
      key `mem:<memory id>`, starting in the owner's mills, with
-     `heard_by` the owner and witnesses.
+     `known_better_by` the owner and witnesses. *Until 2026-11-26 they were
+     only `heard_by`:* the rumour was in their own bio as talk, in the first
+     telling's third-person words, and the gossip starter could pick them to
+     pass it on, so they could tell their own stories back as hearsay, and a
+     dismissed follower their own adventures. Now they go by their own
+     memories of it, and the "I'm the one who spread it" memory.
+   - **The owner tells it themselves** (2026-11-26, the user's design). The
+     seed telling is written in the owner's voice, in the first person, and
+     the request names them as `origin.teller`. Every mill, the origin
+     included, has it retold in the third person as talk about what they told
+     (hop 0, `retell_origin`); the retell prompt is told who "I" is. The owner
+     is the one person who tells the first-person account, picked by the gossip
+     starter as something they were there for, gossip or not ("Most on X's
+     mind just now, and worth telling given the chance, as X remembers it").
+     A witness or the party at a quest's ending tells their own mill's
+     version, as someone who was there. Neither is told to anyone the version
+     names. Wherever the first telling stands in for a version others see (a
+     retelling that fails, the "same talk" list for screening, promotion), it
+     is prefixed "X has been telling everyone:". The seed panel's comparisons
+     were made on third-person tellings. A witness whose later memory shares the happening's event ids
+     joins the list when it reinforces the rumour; someone whose memory is of
+     the talk reaching them (`same`) does not, since to them it is hearsay. At
+     load, live rumours from before get the owners and later witnesses from
+     `screened` (verdicts `seeded`, `same_event` and `own`); the witnesses
+     folded in at seeding were stored without their actor.
    - **One stretch, one rumour** (added 2026-11-04). SkyrimNet splits a long
      fight into several memories about an hour apart, with no event ids in
      common. Camilla Valerius's catch-up made four rumours of one fight at
@@ -1541,7 +1603,9 @@ C++ exists.
      travelling with the player. Someone already following when first seen
      has no known join time, so all their history counts.
    - **Not done:** SeverActions' own follower state isn't read; the teammate
-     flag and `CurrentFollowerFaction` cover its followers. Shared-member
+     flag and `CurrentFollowerFaction` cover its followers. Follower mods with
+     a faction of their own are listed in `mills.ini` `[Party]` (Sofia's, from
+     2026-11-26). Shared-member
      edges between mills still use the built membership.
 
    [`docs/API.md`](API.md), drafted 2026-11-01, describes the API as built,
