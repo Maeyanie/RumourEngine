@@ -131,14 +131,19 @@ namespace RumourEngine::GossipStarter {
             const auto player = SkyrimNet::UUIDOf(0x14);
             const auto events = nlohmann::json::parse(SkyrimNet::RecentEvents(100, kSpeechEvents), nullptr, false);
             if (events.is_discarded() || !events.is_array()) return t;
-            t.known = true;
-            if (events.empty()) return t;
-            // As before: when the newest can't say when it was, nothing is known.
-            const auto newest = events.front().find("localTime");
-            if (newest == events.front().end() || !newest->is_number()) {
-                t.known = false;
+            if (events.empty()) {
+                t.known = true;
                 return t;
             }
+            // As before: when the newest can't say when it was, nothing is known. Asked for on its
+            // own, so this doesn't depend on the order the 100 come in.
+            const auto latest = nlohmann::json::parse(SkyrimNet::RecentEvents(1, kSpeechEvents), nullptr, false);
+            if (latest.is_discarded() || !latest.is_array()) return t;
+            if (!latest.empty()) {
+                const auto at = latest.front().find("localTime");
+                if (at == latest.front().end() || !at->is_number()) return t;
+            }
+            t.known = true;
             const double now = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
             auto         id = [](const nlohmann::json& e, const char* key) -> std::uint64_t {
                 const auto it = e.find(key);
