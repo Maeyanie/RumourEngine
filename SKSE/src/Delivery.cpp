@@ -189,6 +189,14 @@ namespace RumourEngine::Delivery {
         return false;
     }
 
+    std::vector<RE::FormID> PartyRefs() {
+        std::lock_guard         lk(g_partyLock);
+        std::vector<RE::FormID> out;
+        out.reserve(g_party.size());
+        for (const auto& [ref, why] : g_party) out.push_back(ref);
+        return out;
+    }
+
     void ResetParty() {
         std::lock_guard lk(g_partyLock);
         g_party.clear();
