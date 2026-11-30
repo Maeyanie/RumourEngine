@@ -26,6 +26,7 @@ namespace RumourEngine::Delivery {
         std::mutex                                       g_partyLock;
         std::unordered_map<RE::FormID, Why>              g_party;  // references seen following the player this session
         std::set<std::pair<RE::FormID, Why>>             g_noted;  // logged once a session each
+        std::vector<std::uint64_t>                       g_partyUuids;  // WatchParty's last look, SkyrimNet UUIDs
 
         // Who is in a scene, as SkyrimNet's own speaker selectors tell it. Local FormIDs.
         constexpr std::pair<RE::FormID, std::string_view> kSceneFactions[] = {
@@ -189,28 +190,31 @@ namespace RumourEngine::Delivery {
         return false;
     }
 
-    std::vector<RE::FormID> PartyRefs() {
-        std::lock_guard         lk(g_partyLock);
-        std::vector<RE::FormID> out;
-        out.reserve(g_party.size());
-        for (const auto& [ref, why] : g_party) out.push_back(ref);
-        return out;
+    std::vector<std::uint64_t> PartyUUIDs() {
+        std::lock_guard lk(g_partyLock);
+        return g_partyUuids;
     }
 
     void ResetParty() {
         std::lock_guard lk(g_partyLock);
         g_party.clear();
         g_noted.clear();
+        g_partyUuids.clear();
     }
 
     void WatchParty() {
         auto* lists = RE::ProcessLists::GetSingleton();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!lists || !player || !player->Is3DLoaded()) return;
+        std::vector<std::uint64_t> uuids;
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
-            if (a && !a->IsDead()) InPlayersCompany(a.get());
+            if (a && !a->IsDead() && InPlayersCompany(a.get())) {
+                if (const auto uuid = SkyrimNet::UUIDOf(a->GetFormID())) uuids.push_back(uuid);
+            }
         }
+        std::lock_guard lk(g_partyLock);
+        g_partyUuids = std::move(uuids);
     }
 
     bool InIntimateScene(RE::Actor* actor) {

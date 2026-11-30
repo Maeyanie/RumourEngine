@@ -76,7 +76,7 @@ namespace RumourEngine::GossipStarter {
             if (now - g_whySince < kWhyEvery) return;
             if (g_whyChecks > 0) {
                 std::vector<std::pair<std::string, int>> rows(g_whyCounts.begin(), g_whyCounts.end());
-                std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
                 std::string text;
                 for (const auto& [reason, n] : rows) text += fmt::format("{}{} {}", text.empty() ? "" : "; ", n, reason);
                 logger::info("Gossip starter, last {} min: {} checks, {} told{}{}{}",
@@ -131,6 +131,14 @@ namespace RumourEngine::GossipStarter {
             const auto player = SkyrimNet::UUIDOf(0x14);
             const auto events = nlohmann::json::parse(SkyrimNet::RecentEvents(100, kSpeechEvents), nullptr, false);
             if (events.is_discarded() || !events.is_array()) return t;
+            t.known = true;
+            if (events.empty()) return t;
+            // As before: when the newest can't say when it was, nothing is known.
+            const auto newest = events.front().find("localTime");
+            if (newest == events.front().end() || !newest->is_number()) {
+                t.known = false;
+                return t;
+            }
             const double now = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
             auto         id = [](const nlohmann::json& e, const char* key) -> std::uint64_t {
                 const auto it = e.find(key);
@@ -139,18 +147,22 @@ namespace RumourEngine::GossipStarter {
                 if (it->is_number_integer()) return static_cast<std::uint64_t>(it->get<std::int64_t>());
                 return 0;
             };
-            auto age = [&](const nlohmann::json& e) -> double {
-                const auto at = e.find("localTime");
-                return at == e.end() || !at->is_number() ? -1.0 : now - at->get<double>();
-            };
-            bool playerSpoke = false;
-            for (const auto& e : events) {
-                const double a = age(e);
-                if (player && a >= 0.0 && a < kPlayerQuietSeconds && id(e, "originatingActor") == player) playerSpoke = true;
+            // When the player spoke, to tell an answer to them from a remark.
+            std::vector<double> playerAt;
+            if (player) {
+                for (const auto& e : events) {
+                    const auto at = e.find("localTime");
+                    if (at != e.end() && at->is_number() && id(e, "originatingActor") == player) playerAt.push_back(at->get<double>());
+                }
             }
+            auto answers = [&](double when) {
+                return std::any_of(playerAt.begin(), playerAt.end(), [&](double p) { return when - p >= 0.0 && when - p < kPlayerQuietSeconds; });
+            };
             for (const auto& e : events) {
-                const double a = age(e);
-                if (a < 0.0) return t;  // can't tell how long ago: nothing is known, as before
+                const auto at = e.find("localTime");
+                if (at == e.end() || !at->is_number()) continue;  // an older one with no time: passed over, as before
+                const double when = at->get<double>();
+                const double a = std::max(0.0, now - when);       // a clock a moment ahead counts as just now
                 if (a > kConversationSeconds) continue;
                 const auto from = id(e, "originatingActor"), to = id(e, "targetActor");
                 const bool withPlayer = player && (from == player || to == player);
@@ -159,12 +171,11 @@ namespace RumourEngine::GossipStarter {
                     if (to && to != player) t.partners.insert(to);
                 }
                 const bool partyChatter = from && party.contains(from) &&
-                                          (to == 0 || party.contains(to) || (to == player && !playerSpoke));
+                                          (to == 0 || party.contains(to) || (to == player && !answers(when)));
                 if (partyChatter) continue;
                 if (a < kQuietSeconds) t.roomBusy = true;
                 if (withPlayer && a < kPlayerQuietSeconds) t.recent = true;
             }
-            t.known = true;
             return t;
         }
 
@@ -375,8 +386,8 @@ namespace RumourEngine::GossipStarter {
                 }
                 // Cool down either way: a refusal tried again every few seconds would only fill the log.
                 CoolDown(Settings::StarterCooldownSeconds());
-                Told();
                 if (id != 0) {
+                    Told();
                     Rumours::NoteAiring(pick->id, pick->mill, g.actor->GetFormID(), listener->GetFormID(), earshot, now);
                     logger::info("Gossip: {} ({:08X}) {} rumour #{} {} {} ({:08X}), {:.0f}u from the player{}: {}", gn,
                                  g.actor->GetFormID(),
@@ -390,6 +401,7 @@ namespace RumourEngine::GossipStarter {
                     // Anyone who overheard it and lives elsewhere takes it home.
                     Rumours::CarryHome(pick->id, pick->mill, carriers, now);
                 } else {
+                    Why("SkyrimNet refused the telling");
                     logger::warn("Gossip: SkyrimNet stored nothing for '{}' -- event type disabled or filtered?", narration);
                 }
                 return;
@@ -436,10 +448,8 @@ namespace RumourEngine::GossipStarter {
                         Why("cooling down after the last telling");
                         continue;
                     }
-                    std::unordered_set<std::uint64_t> party;
-                    for (const auto ref : Delivery::PartyRefs()) {
-                        if (const auto uuid = SkyrimNet::UUIDOf(ref)) party.insert(uuid);
-                    }
+                    const auto                        partyList = Delivery::PartyUUIDs();
+                    std::unordered_set<std::uint64_t> party(partyList.begin(), partyList.end());
                     auto talk = RecentTalk(party);
                     if (!talk.known) {
                         Why("SkyrimNet couldn't say who spoke lately");

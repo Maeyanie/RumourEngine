@@ -18,9 +18,10 @@ namespace RumourEngine::Delivery {
      *  mods clear the flag while the follower idles near a player who has stopped. Any thread. */
     bool InPlayersCompany(RE::Actor* actor);
 
-    /** Who was last seen in the player's company, as InPlayersCompany and WatchParty found them.
-     *  A snapshot for a thread that can't ask about actors itself. Any thread. */
-    std::vector<RE::FormID> PartyRefs();
+    /** SkyrimNet UUIDs of who WatchParty last found in the player's company: loaded, alive and
+     *  following. Taken on the main thread, for a thread that can't ask about actors itself.
+     *  Any thread. */
+    std::vector<std::uint64_t> PartyUUIDs();
 
     /** A save is loaded or closed: forget who was seen following. */
     void ResetParty();
