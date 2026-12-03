@@ -882,6 +882,29 @@ The **GossipStarter** follows FactionEngine's version:
   `SexLabAnimatingFaction`, as SkyrimNet's speaker selectors read them): no
   one in one starts a telling or is told one, the player included, and their
   bio loses the "most on their mind" mark while it lasts. The talk itself stays.
+  *Added 2026-12-02 (from PR #4):* the party's own chatter doesn't make the
+  room busy. A party that chats all the time kept any telling from starting:
+  on one save, nothing in six sessions. A party member's line to nobody, to
+  another of the party, or to the player when the player hasn't spoken in the
+  minute before it (a remark, not an answer) is passed over. Everyone else,
+  the player and the GameMaster count as before. So that nothing is said over
+  a line still being spoken (the user's concern on taking it), any line, the
+  party's included, still holds the starter off for 15 s, and the main-thread
+  look starts nothing while the game's `IsTalking` condition holds for the
+  player or anyone within earshot of a telling. The telling's log line gives
+  the seconds since the last line, and whose. The three waits are settings:
+  `starter.quiet_seconds` (30), `starter.speaking_seconds` (15) and
+  `starter.player_quiet_seconds` (60), the last also how soon after the
+  player a party line counts as an answer. *To check in play:* that
+  `IsTalking` sees SkyrimNet's speech at all, and whether a bard's song keeps
+  a tavern from ever being quiet.
+- **The next item.** A gossip whose first item can't be told here (told
+  already, or nobody close it may go to) tries their next, up to four. Only
+  the first is marked in their bio, so a later one is named in the narration.
+- **Why nothing was told.** Every ten minutes the log tallies the worker's
+  checks and the reason each told nothing ("Gossip starter, last 10 min: 151
+  checks, 0 told; nothing told: 116 paused, or a menu or dialogue is open;
+  ..."), with a count of the gossips in earshot by why they didn't tell.
 - **Cooldowns:** once per gossip per item, a minimum gap between starts, and a
   per-item cooldown once it has been aired.
 - **Airings are logged** with everyone in earshot, who have all now heard it.
@@ -1210,7 +1233,8 @@ ones:
   `harvest.importance_floor` (0.5), `harvest.gossip_floor_bonus` (0.2),
   `harvest.screen_threshold` (0.6), `harvest.gossip_threshold_bonus` (0.25),
   `harvest.min_interest` (3), `harvest.max_actors` (10),
-  `harvest.memories_per_actor` (6), `harvest.max_seeds_per_sweep` (6), and
+  `harvest.memories_per_actor` (6), `harvest.max_seeds_per_sweep` (6),
+  `harvest.skip_dead` (on), `harvest.same_happening_hours` (0.5), and
   the `rumour_seed` and `rumour_screen` variants for their models
 - `mill_floor` (4)
 - `spread.tick_hours` (2), `spread.decay_local` (0.9),
@@ -1230,7 +1254,9 @@ ones:
   `rumour_settle` variant for its model
 - `quests.enabled`, `quests.heard` (0.5), `quests.notability` (0.7, without
   a decision provider), and the `rumour_quest` variant for its model
-- `starter_cooldown_seconds`, `item_cooldown_minutes`
+- `starter_cooldown_seconds`, `item_cooldown_minutes`,
+  `starter.quiet_seconds` (30), `starter.speaking_seconds` (15),
+  `starter.player_quiet_seconds` (60)
 
 A dedicated trace log, `RumourEngine_Trace.log`, records every seed, hop,
 version, airing and retirement, separate from the main log. NarrativeEngine
@@ -1429,6 +1455,24 @@ C++ exists.
      no call: fresh again where it was, and first-hand (the first telling) in
      the witness's mills where it wasn't. The witness joins its
      `known_better_by`, since they saw it.
+   - **Witnesses SkyrimNet didn't link.** It doesn't always share the event
+     ids: seven witnesses of one fight became seven rumours on one save, and
+     on another two followers' off-screen evening at an inn became two, one
+     from each. *Added 2026-12-02 (from PR #4, widened):* before a sweep's
+     accepted memories are written, two people's memories formed within
+     `harvest.same_happening_hours` (0.5) of each other, by people with a mill
+     in common, are one happening when they were together there: either
+     memory names the other person (by `related_actors`, or by name in the
+     text, a title like "Jarl" aside), or both name someone besides the
+     player. The first is written, and the other's owner is its witness. The
+     PR's test, someone named in common, found none of the second save's
+     three such pairs, as SkyrimNet gives off-screen memories no
+     `related_actors`. With the names added it finds all three, and nothing
+     else within the half hour.
+   - **The dead start no talk.** `harvest.skip_dead` leaves out the memories
+     of someone who has died, and a settled follower's time away once they
+     have. *Added 2026-12-02 (from PR #4):* a memory from before a death,
+     harvested days later, started talk.
    - **Screening** is `decisions/rumourengine/screen_memories`, one request
      per person with up to `harvest.memories_per_actor` memories: `spread_m<k>`
      (noul), `tell_m<k>` (choice), `interest_m<k>` (score 1–5) and `same_m<k>`

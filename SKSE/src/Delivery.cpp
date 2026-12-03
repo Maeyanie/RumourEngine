@@ -26,6 +26,7 @@ namespace RumourEngine::Delivery {
         std::mutex                                       g_partyLock;
         std::unordered_map<RE::FormID, Why>              g_party;  // references seen following the player this session
         std::set<std::pair<RE::FormID, Why>>             g_noted;  // logged once a session each
+        std::vector<std::uint64_t>                       g_partyUuids;  // WatchParty's last look, SkyrimNet UUIDs
 
         // Who is in a scene, as SkyrimNet's own speaker selectors tell it. Local FormIDs.
         constexpr std::pair<RE::FormID, std::string_view> kSceneFactions[] = {
@@ -189,20 +190,31 @@ namespace RumourEngine::Delivery {
         return false;
     }
 
+    std::vector<std::uint64_t> PartyUUIDs() {
+        std::lock_guard lk(g_partyLock);
+        return g_partyUuids;
+    }
+
     void ResetParty() {
         std::lock_guard lk(g_partyLock);
         g_party.clear();
         g_noted.clear();
+        g_partyUuids.clear();
     }
 
     void WatchParty() {
         auto* lists = RE::ProcessLists::GetSingleton();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!lists || !player || !player->Is3DLoaded()) return;
+        std::vector<std::uint64_t> uuids;
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
-            if (a && !a->IsDead()) InPlayersCompany(a.get());
+            if (a && !a->IsDead() && InPlayersCompany(a.get())) {
+                if (const auto uuid = SkyrimNet::UUIDOf(a->GetFormID())) uuids.push_back(uuid);
+            }
         }
+        std::lock_guard lk(g_partyLock);
+        g_partyUuids = std::move(uuids);
     }
 
     bool InIntimateScene(RE::Actor* actor) {
@@ -241,9 +253,16 @@ namespace RumourEngine::Delivery {
     }
 
     std::optional<Rumours::Heard> PickTelling(RE::Actor* actor, double now) {
-        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor)) return std::nullopt;
+        auto all = PickTellings(actor, now, 1);
+        if (all.empty()) return std::nullopt;
+        return std::move(all.front());
+    }
+
+    std::vector<Rumours::Heard> PickTellings(RE::Actor* actor, double now, std::size_t max) {
+        std::vector<Rumours::Heard> out;
+        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor) || max == 0) return out;
         auto set = Mills::Current();
-        if (!set) return std::nullopt;
+        if (!set) return out;
         const double     gossip = GossipScore(actor);
         const auto       mills = set->MillsFor(actor);
         const auto*      base = actor->GetActorBase();
@@ -261,15 +280,18 @@ namespace RumourEngine::Delivery {
         // longer pressed on anyone.
         for (auto& h : Rumours::FirstHand(mills, self, selfBase, now, 4)) {
             if (Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
-            return h;
+            out.push_back(std::move(h));
+            if (out.size() >= max) return out;
         }
-        if (gossip < Settings::MinTellerScore()) return std::nullopt;
+        if (gossip < Settings::MinTellerScore()) return out;
         for (auto& h : Rumours::InMills(mills, self, selfBase, now, 8)) {
             // Nobody gossips about themselves.
             if (h.aboutThem || Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
-            return h;
+            if (std::any_of(out.begin(), out.end(), [&](const Rumours::Heard& o) { return o.id == h.id; })) continue;
+            out.push_back(std::move(h));
+            if (out.size() >= max) return out;
         }
-        return std::nullopt;
+        return out;
     }
 
     /** The bio's line for what they'd tell next. Every turn sees it, so it says when: "given the

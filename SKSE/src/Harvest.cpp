@@ -13,8 +13,10 @@
 #include <nlohmann/json.hpp>
 #include <sqlite3.h>
 
+#include <cctype>
 #include <chrono>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <unordered_set>
 
@@ -609,8 +611,52 @@ namespace RumourEngine::Harvest {
             return false;
         }
 
+        /** Whether a memory names someone: their full name, or one of its words that isn't a title, as a
+         *  whole word ("Camilla" for Camilla Valerius, "Balgruuf" for Jarl Balgruuf the Greater). */
+        bool Names(const std::string& text, const std::string& name) {
+            auto word = [&](std::string_view w) {
+                for (auto at = text.find(w); at != std::string::npos; at = text.find(w, at + 1)) {
+                    const auto end = at + w.size();
+                    const bool before = at == 0 || !std::isalnum(static_cast<unsigned char>(text[at - 1]));
+                    const bool after = end >= text.size() || !std::isalnum(static_cast<unsigned char>(text[end]));
+                    if (before && after) return true;
+                }
+                return false;
+            };
+            if (name.empty()) return false;
+            if (word(name)) return true;
+            static const std::set<std::string_view> kTitles = { "Jarl", "Thane", "Lord", "Lady", "Captain", "General", "Legate",
+                                                                "Brother", "Sister", "High", "Elder", "Master", "Greater", "Lesser",
+                                                                "Young", "Old", "Maiden", "Huntress", "Unbreakable" };
+            std::string_view rest = name;
+            while (!rest.empty()) {
+                const auto       sp = rest.find(' ');
+                std::string_view w = rest.substr(0, sp);
+                rest = sp == std::string_view::npos ? std::string_view{} : rest.substr(sp + 1);
+                if (w.size() >= 4 && std::isupper(static_cast<unsigned char>(w[0])) && !kTitles.contains(w) && word(w)) return true;
+            }
+            return false;
+        }
+
+        /** Two people's memories of one happening that SkyrimNet gave no event in common: formed within
+         *  harvest.same_happening_hours of each other, by people with a group in common, who were together
+         *  there (either memory names the other person, or both name someone besides the player). */
+        bool SameHappening(const Accepted& a, const Accepted& b, std::uint64_t playerUuid) {
+            const double close = Settings::SameHappeningHours() / 24.0;
+            if (close <= 0.0 || a.who.form == b.who.form || a.m.day < 0.0 || b.m.day < 0.0 || std::abs(a.m.day - b.m.day) > close) return false;
+            const bool shareGroup = std::any_of(a.who.mills.begin(), a.who.mills.end(), [&](const std::string& m) {
+                return std::find(b.who.mills.begin(), b.who.mills.end(), m) != b.who.mills.end();
+            });
+            if (!shareGroup) return false;
+            auto has = [](const std::vector<std::uint64_t>& v, std::uint64_t x) { return x && std::find(v.begin(), v.end(), x) != v.end(); };
+            if (has(a.m.related, b.who.uuid) || has(b.m.related, a.who.uuid)) return true;
+            if (Names(a.m.text, b.who.name) || Names(b.m.text, a.who.name)) return true;
+            return std::any_of(a.m.related.begin(), a.m.related.end(), [&](std::uint64_t x) { return x != playerUuid && has(b.m.related, x); });
+        }
+
         void StartSeeding(unsigned gen) {
             std::vector<Accepted> batch;
+            const auto            playerUuid = SkyrimNet::UUIDOf(kPlayer);
             {
                 std::lock_guard lk(g_lock);
                 if (g_screening > 0 || g_seeding || g_accepted.empty() || Clock::now() < g_seedRetryAt) return;
@@ -676,6 +722,15 @@ namespace RumourEngine::Harvest {
                     auto same = std::find_if(batch.begin(), batch.end(), [&](const Accepted& b) {
                         return !a.m.events.empty() && ShareEvents(a.m.events, b.m.events);
                     });
+                    // Witnesses SkyrimNet didn't link: close in time, in a group they share, and together.
+                    if (same == batch.end()) {
+                        same = std::find_if(batch.begin(), batch.end(), [&](const Accepted& b) { return SameHappening(a, b, playerUuid); });
+                        if (same != batch.end()) {
+                            logger::info("Harvest: {}'s memory {} and {}'s memory {} are one happening (formed {:.0f} min apart, in a group "
+                                         "they share, together); writing {}",
+                                         same->who.name, same->m.id, a.who.name, a.m.id, std::abs(a.m.day - same->m.day) * 1440.0, same->m.id);
+                        }
+                    }
                     if (same != batch.end()) {
                         if (same->who.form != a.who.form) same->witnesses.emplace_back(a.who.form, a.who.mills);
                         if (same->who.form == a.who.form) {
@@ -698,7 +753,6 @@ namespace RumourEngine::Harvest {
             }
 
             // Who each memory may be about: its owner, the player, and the others SkyrimNet linked to it.
-            const auto                           playerUuid = SkyrimNet::UUIDOf(kPlayer);
             std::vector<std::vector<RE::FormID>> subjects;
             std::string                          block;
             for (std::size_t i = 0; i < batch.size(); ++i) {
@@ -985,7 +1039,7 @@ namespace RumourEngine::Harvest {
             const auto          maxPeople = static_cast<std::size_t>(Settings::HarvestMaxActors());
             const auto          perActor = static_cast<std::size_t>(Settings::HarvestMemoriesPerActor());
             std::vector<Person> people;
-            int                 sameEvent = 0, following = 0, homeless = 0, unknown = 0, nothingNew = 0;
+            int                 sameEvent = 0, following = 0, homeless = 0, unknown = 0, nothingNew = 0, dead = 0;
             for (const auto& lead : leads) {
                 if (people.size() >= maxPeople) break;
                 // SkyrimNet may name the base form; its memories and our mills want the reference it last saw.
@@ -994,6 +1048,11 @@ namespace RumourEngine::Harvest {
                 const auto formId = seen ? seen : lead.form;
                 auto*      form = RE::TESForm::LookupByID(formId);
                 auto*      actor = form ? form->As<RE::Actor>() : nullptr;
+                // The dead start no talk, however recent their memories.
+                if (actor && Settings::HarvestSkipDead() && actor->IsDead()) {
+                    ++dead;
+                    continue;
+                }
                 // Following the player: their stories wait until they're dismissed and settled (stage 4b).
                 // Dismissed but not settled yet: the same wait, and then their time away all at once.
                 if (actor && (Delivery::InPlayersCompany(actor) ||
@@ -1036,7 +1095,8 @@ namespace RumourEngine::Harvest {
             logger::info("Harvest: day {:.2f}: {} new memories from {} people to screen; of {} SkyrimNet listed, {} following, {} in no "
                          "mill, {} unknown, {} with nothing new above the floor{}",
                          now, count, people.size(), leads.size(), following, homeless, unknown, nothingNew,
-                         sameEvent ? fmt::format("; {} matched to a rumour by event", sameEvent) : "");
+                         (sameEvent ? fmt::format("; {} matched to a rumour by event", sameEvent) : std::string()) +
+                             (dead ? fmt::format("; {} dead, skipped", dead) : std::string()));
             for (const auto& p : people) Screen(gen, p);
         }
 
@@ -1056,9 +1116,13 @@ namespace RumourEngine::Harvest {
                 p.name = NameOf(c.ref);
                 auto* actor = RE::TESForm::LookupByID<RE::Actor>(c.ref);
                 p.mills = actor ? set->MillsFor(actor) : set->MillsFor(c.ref);
-                if (!p.uuid || p.name.empty() || p.mills.empty() || max == 0) {
+                const bool dead = actor && Settings::HarvestSkipDead() && actor->IsDead();
+                if (!p.uuid || p.name.empty() || p.mills.empty() || max == 0 || dead) {
                     logger::info("Harvest: {}'s time away isn't harvested ({})", p.name.empty() ? fmt::format("{:08X}", c.ref) : p.name,
-                                 max == 0 ? "turned off" : p.mills.empty() ? "they live in no mill" : "SkyrimNet doesn't know them");
+                                 max == 0          ? "turned off"
+                                 : dead            ? "they have died"
+                                 : p.mills.empty() ? "they live in no mill"
+                                                   : "SkyrimNet doesn't know them");
                     continue;
                 }
                 p.gossip = GossipOf(*set, c.ref);

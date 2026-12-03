@@ -18,6 +18,11 @@ namespace RumourEngine::Delivery {
      *  mods clear the flag while the follower idles near a player who has stopped. Any thread. */
     bool InPlayersCompany(RE::Actor* actor);
 
+    /** SkyrimNet UUIDs of who WatchParty last found in the player's company: loaded, alive and
+     *  following. Taken on the main thread, for a thread that can't ask about actors itself.
+     *  Any thread. */
+    std::vector<std::uint64_t> PartyUUIDs();
+
     /** A save is loaded or closed: forget who was seen following. */
     void ResetParty();
 
@@ -41,6 +46,8 @@ namespace RumourEngine::Delivery {
      *  GossipStarter both ask this, so the item a telling is started for is the one their bio
      *  puts first. */
     std::optional<Rumours::Heard> PickTelling(RE::Actor* actor, double now);
+    /** The same, in order: what they'd tell first, then what next if that can't be told here. */
+    std::vector<Rumours::Heard> PickTellings(RE::Actor* actor, double now, std::size_t max = 4);
 
     /** The mill's place for prompts: "Whiterun", "the East Empire Company". */
     std::string PlaceOf(const std::string& mill);

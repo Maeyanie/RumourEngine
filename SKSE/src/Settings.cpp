@@ -47,6 +47,9 @@ namespace RumourEngine::Settings {
         std::atomic<bool>      g_starterEnabled = true;
         std::atomic<int>       g_starterCooldown = 180;
         std::atomic<int>       g_itemCooldown = 15;
+        std::atomic<double>    g_speakingSeconds = 15.0;
+        std::atomic<double>    g_quietSeconds = 30.0;
+        std::atomic<double>    g_playerQuietSeconds = 60.0;
         std::atomic<double>    g_minTeller = 0.6;
         std::atomic<bool>      g_rateBios = true;
         std::atomic<double>    g_bioWeight = 0.7;
@@ -77,6 +80,8 @@ namespace RumourEngine::Settings {
         std::atomic<int>       g_harvestMaxActors = 10;
         std::atomic<int>       g_harvestPerActor = 6;
         std::atomic<bool>      g_rememberTelling = true;
+        std::atomic<bool>      g_skipDead = true;
+        std::atomic<double>    g_sameHappeningHours = 0.5;
         std::atomic<int>       g_maxSeeds = 6;
         std::atomic<double>    g_settleHours = 24.0;
         std::atomic<double>    g_settleMaxDays = 3.0;
@@ -100,6 +105,9 @@ namespace RumourEngine::Settings {
         g_starterEnabled = ReadBool("starter.enabled", true);
         g_starterCooldown = ReadInt("starter.cooldown_seconds", 180);
         g_itemCooldown = ReadInt("starter.item_cooldown_minutes", 15);
+        g_speakingSeconds = std::clamp(ReadDouble("starter.speaking_seconds", 15.0), 0.0, 120.0);
+        g_quietSeconds = std::clamp(ReadDouble("starter.quiet_seconds", 30.0), 0.0, 300.0);
+        g_playerQuietSeconds = std::clamp(ReadDouble("starter.player_quiet_seconds", 60.0), 0.0, 600.0);
         g_minTeller = ReadDouble("starter.min_teller_score", 0.6);
         g_rateBios = ReadBool("gossip.rate_bios", true);
         g_bioWeight = std::clamp(ReadDouble("gossip.bio_weight", 0.7), 0.0, 1.0);
@@ -132,6 +140,8 @@ namespace RumourEngine::Settings {
         g_harvestPerActor = std::clamp(ReadInt("harvest.memories_per_actor", 6), 1, 10);
         g_maxSeeds = std::clamp(ReadInt("harvest.max_seeds_per_sweep", 6), 1, 20);
         g_rememberTelling = ReadBool("harvest.remember_telling", true);
+        g_skipDead = ReadBool("harvest.skip_dead", true);
+        g_sameHappeningHours = std::clamp(ReadDouble("harvest.same_happening_hours", 0.5), 0.0, 6.0);
         g_settleHours = std::clamp(ReadDouble("settle.hours", 24.0), 1.0, 240.0);
         g_settleMaxDays = std::clamp(ReadDouble("settle.max_days", 3.0), 0.25, 30.0);
         g_followerHarvestMax = std::clamp(ReadInt("settle.follower_harvest_max", 6), 0, 20);
@@ -153,6 +163,9 @@ namespace RumourEngine::Settings {
     bool      StarterEnabled() { return g_starterEnabled; }
     int       StarterCooldownSeconds() { return g_starterCooldown; }
     int       ItemCooldownMinutes() { return g_itemCooldown; }
+    double    StarterSpeakingSeconds() { return g_speakingSeconds; }
+    double    StarterQuietSeconds() { return g_quietSeconds; }
+    double    StarterPlayerQuietSeconds() { return g_playerQuietSeconds; }
     double    MinTellerScore() { return g_minTeller; }
     bool      RateBios() { return g_rateBios; }
     double    BioWeight() { return g_bioWeight; }
@@ -183,6 +196,8 @@ namespace RumourEngine::Settings {
     int       HarvestMaxActors() { return g_harvestMaxActors; }
     int       HarvestMemoriesPerActor() { return g_harvestPerActor; }
     bool      RememberTelling() { return g_rememberTelling; }
+    bool      HarvestSkipDead() { return g_skipDead; }
+    double    SameHappeningHours() { return g_sameHappeningHours; }
     int       MaxSeedsPerSweep() { return g_maxSeeds; }
     double    SettleHours() { return g_settleHours; }
     double    SettleMaxDays() { return g_settleMaxDays; }

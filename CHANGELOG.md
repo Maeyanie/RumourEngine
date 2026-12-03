@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+- **Gossip with a chatty party.** The gossip starter waits for 30 seconds of
+  quiet, and a party that chats among itself kept that from ever coming: on
+  one player's save nothing was told for six sessions. The party's own chatter
+  no longer counts: a line to nobody, to one another, or a remark to the
+  player that isn't an answer. A party member's line counts if the player
+  spoke in the minute before it, so a conversation with the player still
+  holds the starter off. Any line at all, the party's included, still holds
+  it off for 15 seconds, and nobody starts while the game says someone near
+  the player is speaking, so a telling isn't said over anyone.
+- **The quiet is yours to set.** The three waits are settings now, under
+  Gossip: seconds of quiet before a telling (`starter.quiet_seconds`, 30),
+  seconds after any line (`starter.speaking_seconds`, 15) and seconds after
+  you speak (`starter.player_quiet_seconds`, 60).
+- **Something else to tell.** A gossip whose first item had already been told,
+  or had nobody close it could go to, said nothing until that item went stale.
+  Now they try their next, which the narration names.
+- **Why nothing was told.** Every ten minutes the log tallies the starter's
+  checks and why each told nothing: paused, combat, someone spoke, the
+  player's conversation, nobody near, or, for the gossips in earshot, not a
+  gossip, nothing fresh, told already, or nobody close to tell.
+- **The dead start no talk.** A memory from before someone died started talk
+  days later. `harvest.skip_dead` (on) leaves out the memories of the dead,
+  and a settled follower's time away once they've died.
+- **One happening, one rumour.** SkyrimNet doesn't always link two people's
+  memories of one happening: seven witnesses of one fight became seven
+  rumours, and two followers' evening at an inn two. Memories formed within
+  `harvest.same_happening_hours` (half an hour) of each other, by people with
+  a group in common, now become one rumour when they were together: either
+  memory names the other person, or both name someone besides the player.
+
+The starter changes, skipping the dead and the first version of the fold are
+from WingedGuardian's [#4](https://github.com/Maeyanie/RumourEngine/pull/4).
+
 ## 1.2.0
 
 - **Followers with a faction of their own.** Sofia, travelling with the

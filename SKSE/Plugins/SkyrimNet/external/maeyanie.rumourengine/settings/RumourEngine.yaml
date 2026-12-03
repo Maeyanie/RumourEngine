@@ -87,6 +87,33 @@ schema:
       max: 240
       category: "Gossip"
 
+    - name: "Seconds of quiet before a telling"
+      path: "starter.quiet_seconds"
+      type: "int"
+      description: "Real seconds since anyone last spoke before a gossip starts telling something. Your followers' own chatter doesn't count: a line to nobody, to each other, or a remark to you that isn't an answer to something you said."
+      defaultValue: 30
+      min: 0
+      max: 300
+      category: "Gossip"
+
+    - name: "Seconds after any line"
+      path: "starter.speaking_seconds"
+      type: "int"
+      description: "Real seconds after anyone's line, your followers' chatter included, before a gossip starts telling something, as the speaker may still be saying it. Nothing starts while the game says someone near you is speaking, either. Raise it if tellings start over long lines."
+      defaultValue: 15
+      min: 0
+      max: 120
+      category: "Gossip"
+
+    - name: "Seconds after you speak"
+      path: "starter.player_quiet_seconds"
+      type: "int"
+      description: "Real seconds after you last spoke or were spoken to before a gossip starts telling something, as you may be typing or thinking a reply. A follower's line within this long after yours counts as an answer, so it holds a telling off too."
+      defaultValue: 60
+      min: 0
+      max: 600
+      category: "Gossip"
+
     - name: "Gossip score to start a telling"
       path: "starter.min_teller_score"
       type: "float"
@@ -350,6 +377,22 @@ schema:
       type: "bool"
       description: "Whoever a rumour from memories starts with remembers passing it on, so if asked who's been talking they know it was them, and may own up or lie. Only they do; the people it reaches later hear it offstage. Off, nobody remembers starting a rumour."
       defaultValue: true
+      category: "Harvest"
+
+    - name: "Skip the dead"
+      path: "harvest.skip_dead"
+      type: "bool"
+      description: "The memories of someone who has died aren't harvested, nor a settled follower's time away once they have died: the dead start no talk, however recent the memory."
+      defaultValue: true
+      category: "Harvest"
+
+    - name: "Hours that make one happening"
+      path: "harvest.same_happening_hours"
+      type: "float"
+      description: "Two people's memories from within this many game hours of each other, from people with a group in common, become one rumour when they were together: either memory names the other person, or both name someone besides the player. SkyrimNet doesn't always link witnesses' memories of one happening, and off-screen evenings two followers spent together came out as two rumours. 0 turns it off."
+      defaultValue: 0.5
+      min: 0.0
+      max: 6.0
       category: "Harvest"
 
     - name: "Hours to settle"

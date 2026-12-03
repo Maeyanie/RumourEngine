@@ -36,6 +36,14 @@ namespace RumourEngine::Settings {
     bool StarterEnabled();
     int  StarterCooldownSeconds();
     int  ItemCooldownMinutes();
+    /** Real seconds after any line, the party's chatter included, before a telling may start: its
+     *  speaker may still be saying it. */
+    double StarterSpeakingSeconds();
+    /** Real seconds since anyone's last line, the party's own chatter aside. */
+    double StarterQuietSeconds();
+    /** Real seconds since the player last spoke or was answered: they may be typing, or thinking.
+     *  A party member's line within this of the player's counts as an answer. */
+    double StarterPlayerQuietSeconds();
 
     /** Gossip score from which an NPC starts tellings; below it they only join in. */
     double MinTellerScore();
@@ -118,6 +126,13 @@ namespace RumourEngine::Settings {
 
     /** Whoever a harvested rumour starts with remembers telling it. */
     bool RememberTelling();
+
+    /** Skip the memories of people who have died: the dead start no talk. */
+    bool HarvestSkipDead();
+
+    /** Game hours within which two people's memories, in a group they share and of each other or
+     *  someone they both name, are one happening and become one rumour. 0 turns it off. */
+    double SameHappeningHours();
 
     // Settling (ADR-001, "Dismissed followers" and "Observed homes").
 
