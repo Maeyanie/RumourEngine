@@ -10,3 +10,6 @@ tools/**/__pycache__/
 
 # Seed panel results hold the memories of whoever ran it
 tools/panel/results/seed-*
+
+# Screening panel results hold the save's memories too
+tools/panel/results/screen-*

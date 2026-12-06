@@ -21,6 +21,15 @@
    personality moved the answers where it says something (Ahlam's own nights went from about
    0.48 to 0.15); relationships and aspirations only moved them by a few hundredths and
    doubled the prompt.
+   spread tells what many people saw from private talk (issue #2, 2026-12-06): what was said to
+   them alone or in confidence, by the player or anyone, face to face or in a letter, only the
+   indiscreet pass on, and only when it's juicy; their own and their family's secrets they keep;
+   banter and scraps of overheard talk never. tools/screen_panel.py replays SkyrimNet's logged
+   screenings with another wording. On 68 logged and 3 older memories on Jev, public happenings
+   went from 0.80 to 0.71 on average with all 14 still seeded, and a follower told something in
+   confidence went from seeded to kept; made-up banter and overheard scraps fell from 0.5-0.7 to
+   about 0.2, and a letter keeping a family's money troubles quiet from 0.52 to 0.37. Naming the
+   family took that last one: "a letter" alone left it rising.
    A criterion is exactly one line. #}
 {% set _npc = decnpc(screen_npc) %}
 {# The player's setting, as the seed and retell prompts have it: what counts as ordinary in their
@@ -54,7 +63,7 @@ Personality: {{ render_character_profile("bio_personality", screen_npc) }}
 {% for m in screen_memories %}
 [ question spread_{{ m.key }} noul ]
 One of {{ screen_name }}'s recent memories: {{ m.content }}
-Would {{ screen_name }} pass this on to the people they know? Judge by who they are (`person`): how open or discreet, how fond of talk, and how they would feel about this getting around. Things worth telling are news, something they saw happen, a fight, a theft, a death, a deal, a scandal, a stranger's doings, something about the player. Their own private life is theirs to tell or not, as their character would. No when they would keep it to themselves, when it is routine (their daily work, small talk, a purchase like any other), or when nobody else would care.
+Would {{ screen_name }} pass this on to the people they know? Judge by who they are (`person`): how open or discreet, how fond of talk, and how they would feel about this getting around. Worth telling is what many people saw or will soon hear of: news, a fight, a theft, a death, a deal, a scandal, a stranger's doings, something the player did that people saw or would hear of. Private talk is different: what the player or anyone else said to them alone or in confidence, face to face or in a letter, they pass on only if they are the indiscreet kind and it is juicy enough to betray a confidence for (a confessed crime, a betrayal, a shocking secret). Their own secrets and their family's troubles they keep, whoever they told: they chose who to tell, and it was not the town. The rest of their own private life is theirs to tell or not, as their character would. Banter, small talk and scraps of overheard talk are never worth passing on, however fond of talk they are. No when they would keep it to themselves, when it is routine (their daily work, a purchase like any other), or when nobody else would care.
 [ criteria ]
 true: Yes: they would tell people about this.
 false: No: they would keep it to themselves, or there is nothing in it to tell.

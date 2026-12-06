@@ -1594,6 +1594,44 @@ C++ exists.
      they overheard) and their earlier memories in the batch, and is left out
      when there is nothing to compare with. With no decision provider, the
      `rumour_screen` chat prompt asks the same, one line per memory.
+   - **Private talk is weighed, not blocked** (issue #2; the user's call,
+     2026-12-06). On another player's back-run, half the rumours were people
+     repeating what the player had said to them alone, so housecarls and Jarls
+     read as indiscreet whatever their profile; banter and overheard fragments
+     got through too. Some people do gossip about private talk, so `spread`
+     now tells the kinds apart rather than refusing one:
+     - **What many people saw or will soon hear of** passes as before. "Something
+       about the player" became "something the player did that people saw or
+       would hear of".
+     - **Private talk:** what the player or anyone else said to them alone or
+       in confidence, face to face or in a letter (the Physical Letters mod's
+       letters arrive as memories). Only the indiscreet kind pass it on, and
+       only when it's juicy enough to betray a confidence for.
+     - **Their own secrets and their family's troubles** they keep, whoever
+       they told. The rest of their private life is theirs to tell, as before.
+     - **Banter, small talk and scraps of overheard talk:** never, however fond
+       of talk they are. In the "no when" list, a 0.93 gossip still rated
+       overheard scraps on his threshold; as a sentence of its own, 0.16.
+
+     `interest` and `tell` are unchanged. `tools/screen_panel.py` replays the
+     screenings SkyrimNet logged (its `openrouter_input` logs hold each
+     request as sent) with the old and new `spread` wording on Jev; asking
+     the old wording again came within 0.01 of the in-game answers. On 68
+     logged memories and 3 older confidences: public happenings 0.80 → 0.71
+     on average, all 14 still seeded; the player telling a follower in
+     confidence that an inheritance was a cover went from seeded (0.60) to
+     kept (0.43, needs 0.46), on the line either way given Jev's ±0.03. The
+     save had few private talks, so made-up memories with the logged context
+     of people in it filled in: banter 0.51 → 0.20, overheard scraps
+     0.73 → 0.16, a letter asking to keep a family's money troubles quiet
+     0.52 → 0.37; a confessed killing told to a 0.93 gossip and a dragon
+     killed in front of the market stayed about 0.9. That family letter rose
+     with "a letter" alone and fell only once the family's troubles were
+     named.
+     *Still pending in play:* a confidence, a letter or banter kept out of the
+     talk in game. Private talk worth weighing comes up rarely, and a
+     rumour that never starts is hard to notice, so the panel is the evidence
+     for now.
    - **Seeding** is one `rumour_seed` call per sweep for up to
      `harvest.max_seeds_per_sweep` accepted memories, the most interesting
      first; the rest wait. Accepted memories sharing event ids become one

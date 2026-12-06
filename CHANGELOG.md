@@ -40,6 +40,16 @@
   a group in common, now become one rumour when they were together: either
   memory names the other person, or both name someone besides the player.
 
+- **What was said in private stays mostly private.** Half the talk going
+  round could be people repeating what you'd said to them alone, which made
+  even housecarls and Jarls sound like gossips
+  ([#2](https://github.com/Maeyanie/RumourEngine/issues/2)). Screening now
+  weighs it: what someone was told alone or in confidence, by you or anyone,
+  face to face or in a letter, only the indiscreet pass on, and only when
+  it's juicy. People keep their own secrets and their family's troubles, and
+  banter and scraps of overheard talk never start a rumour. What many people
+  saw goes round as before.
+
 - **The last to hear the gossip about you.** People don't gossip about
   someone to their face, so the talk about you goes round everyone else first
   ([#3](https://github.com/Maeyanie/RumourEngine/issues/3)).
