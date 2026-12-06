@@ -11,10 +11,16 @@ The answer is a block per memory, which Harvest.cpp parses:
   m1
   telling: ...
   about: s1, s3
+  absent: Farengar
   topics: crime, money
 or "skip". `about` keys are per memory (the People line); the DLL checks names
-in the telling itself, so `about` only says who it concerns. How much each
-owner would tell (everything, or the gist) is screening's tell_m<k> answer,
+in the telling itself, so `about` only says who it concerns. `absent` names
+people the telling names who weren't there: the DLL takes them as subjects who
+hear it last, but only the ones it also finds named in the telling and off the
+People line, so a wrong name costs nothing. (SkyrimNet's related_actors, the
+People line, misses people in a follower's trip summary: Aela's named Kindrick
+and Hulda, both there, as absent until the writer was asked, 2026-12-06.)
+How much each owner would tell (everything, or the gist) is screening's tell_m<k> answer,
 judged from their profile, so discretion is per character.
 
 Laid out for prompt caching: the system part never changes, and everything
@@ -33,6 +39,7 @@ For each memory you are given who remembers it, the group they live among, the m
 For each one write:
 - telling: what happened, as the person who remembers it would tell it to the people around them. In their own voice, first person ("I", "me", "we"), one to three plain sentences: who did what, to whom, where. No quotation marks, no commentary.
 - about: the keys (s1, s2, ...) of the people the telling is about, or none.
+- absent: the names of anyone the telling names who wasn't there when it happened (talked about, written to, or somewhere else), or none. Someone the memory shows there, a listed person or not, is not absent.
 - topics: up to three of: violence, crime, death, romance, money, trade, politics, war, magic, religion, monsters, travel, family, scandal, the_player.
 
 How to write the telling:
@@ -47,6 +54,7 @@ Answer for every memory, in order, exactly like this and with nothing else:
 m1
 telling: ...
 about: s1, s2
+absent: none
 topics: crime, money
 m2
 skip

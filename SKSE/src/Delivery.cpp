@@ -280,6 +280,9 @@ namespace RumourEngine::Delivery {
         // longer pressed on anyone.
         for (auto& h : Rumours::FirstHand(mills, self, selfBase, now, 4)) {
             if (Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
+            // A witness it is about leaves the telling to the one whose story it is. Some would talk,
+            // but which can't be told, and someone who talks when they shouldn't is the more jarring.
+            if (h.aboutThem && !h.own) continue;
             out.push_back(std::move(h));
             if (out.size() >= max) return out;
         }

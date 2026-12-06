@@ -9,7 +9,7 @@ namespace RumourEngine::Database {
         std::mutex g_lock;
         sqlite3*   g_db = nullptr;
 
-        constexpr int kSchemaVersion = 12;
+        constexpr int kSchemaVersion = 13;
 
         // Tables from ADR-001 ("Persistence"). Later stages fill them; the
         // skeleton only creates them so the timeline handling has something to
@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS rumour_subjects (
     name       TEXT,
     form_id    INTEGER,               -- the runtime form ID when added
     game_time  REAL NOT NULL,
+    absent     INTEGER NOT NULL DEFAULT 0,  -- named in it, but wasn't there: hears the talk last
     PRIMARY KEY (rumour_id, subject)
 );
 CREATE TABLE IF NOT EXISTS rumour_mills (
@@ -240,6 +241,8 @@ CREATE TABLE IF NOT EXISTS quest_endings (
             Exec("ALTER TABLE rumours ADD COLUMN promoted_time REAL; ALTER TABLE rumours ADD COLUMN promoted_text TEXT; "
                  "ALTER TABLE rumours ADD COLUMN lasting REAL;");
         }
+        // Schema 12 kept no one who was named in a rumour without having been there.
+        if (!HasColumn("rumour_subjects", "absent")) Exec("ALTER TABLE rumour_subjects ADD COLUMN absent INTEGER NOT NULL DEFAULT 0;");
         Exec(fmt::format("INSERT INTO meta(key, value) VALUES('schema_version', '{}') "
                          "ON CONFLICT(key) DO UPDATE SET value = excluded.value;", kSchemaVersion).c_str());
         logger::info("Database: opened {}", path.string());

@@ -14,6 +14,7 @@
 #include <sqlite3.h>
 
 #include <cctype>
+#include <map>
 #include <chrono>
 #include <regex>
 #include <set>
@@ -363,16 +364,17 @@ namespace RumourEngine::Harvest {
             std::string              telling;
             std::vector<std::size_t> about;  // indexes into that memory's people
             std::vector<std::string> topics;
+            std::vector<std::string> absent;  // names the writer says weren't there, lower case
         };
 
         /** The seed writer's answer: a block per memory, "m1" then telling / about / topics lines, or skip. */
         std::map<std::size_t, Seed> ParseSeeds(std::string text) {
             if (auto t = text.rfind("</think>"); t != std::string::npos) text = text.substr(t + 8);
             static const std::regex head(R"(^\W*m\s*(\d+)\b\W*(.*)$)", std::regex::icase);
-            static const std::regex field(R"(^\W*(telling|about|topics)\W*:\s*(.*)$)", std::regex::icase);
+            static const std::regex field(R"(^\W*(telling|about|absent|topics)\W*:\s*(.*)$)", std::regex::icase);
             static const std::regex skipWord(R"(^\W*skip\b)", std::regex::icase);
             static const std::regex sKey(R"(\bs\s*(\d+)\b)", std::regex::icase);
-            static const std::regex fieldLine(R"(^\W*(telling|about|topics)\b.*)", std::regex::icase);
+            static const std::regex fieldLine(R"(^\W*(telling|about|absent|topics)\b.*)", std::regex::icase);
             std::map<std::size_t, Seed> out;
             std::optional<std::size_t>  cur;
             std::string                 last;
@@ -387,6 +389,13 @@ namespace RumourEngine::Harvest {
                     for (std::sregex_iterator it(value.begin(), value.end(), sKey), end; it != end; ++it) {
                         const auto n = std::stoul((*it)[1].str());
                         if (n > 0) s.about.push_back(n - 1);
+                    }
+                } else if (name == "absent") {
+                    std::istringstream parts(value);
+                    std::string        n;
+                    while (std::getline(parts, n, ',')) {
+                        n = Lower(Trim(n));
+                        if (!n.empty() && n != "none" && n != "nobody") s.absent.push_back(n);
                     }
                 } else if (name == "topics") {
                     std::istringstream parts(value);
@@ -611,31 +620,78 @@ namespace RumourEngine::Harvest {
             return false;
         }
 
+        // Words of a name that say what someone is, not who: never matched alone.
+        const std::set<std::string_view> kTitles = { "Jarl", "Thane", "Lord", "Lady", "Captain", "General", "Legate",
+                                                     "Brother", "Sister", "High", "Elder", "Master", "Greater", "Lesser",
+                                                     "Young", "Old", "Maiden", "Huntress", "Unbreakable" };
+
+        /** Whether the text has this word or name as a whole word. With `people`, not where it's a
+         *  possessive before another capitalised word, as in a shop's name ("Arcadia's Cauldron"),
+         *  nor a one-word name followed by another capitalised word, which is someone else's name
+         *  (Balgruuf's son Nelkir isn't the Silver Hand's Nelkir Ollrodsen). "I" after it is fine. */
+        bool HasWord(std::string_view text, std::string_view w, bool people = false) {
+            auto upperAt = [&](std::size_t i) { return i < text.size() && std::isupper(static_cast<unsigned char>(text[i])); };
+            for (auto at = text.find(w); at != std::string_view::npos; at = text.find(w, at + 1)) {
+                const auto end = at + w.size();
+                const bool before = at == 0 || !std::isalnum(static_cast<unsigned char>(text[at - 1]));
+                const bool after = end >= text.size() || !std::isalnum(static_cast<unsigned char>(text[end]));
+                if (!before || !after) continue;
+                if (people) {
+                    if (text.substr(end).starts_with("'s ") && upperAt(end + 3)) continue;
+                    const bool pronounI = end + 1 < text.size() && text[end + 1] == 'I' &&
+                                          (end + 2 >= text.size() || !std::isalnum(static_cast<unsigned char>(text[end + 2])));
+                    if (w.find(' ') == std::string_view::npos && text.substr(end).starts_with(" ") && upperAt(end + 1) && !pronounI) continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
         /** Whether a memory names someone: their full name, or one of its words that isn't a title, as a
          *  whole word ("Camilla" for Camilla Valerius, "Balgruuf" for Jarl Balgruuf the Greater). */
         bool Names(const std::string& text, const std::string& name) {
-            auto word = [&](std::string_view w) {
-                for (auto at = text.find(w); at != std::string::npos; at = text.find(w, at + 1)) {
-                    const auto end = at + w.size();
-                    const bool before = at == 0 || !std::isalnum(static_cast<unsigned char>(text[at - 1]));
-                    const bool after = end >= text.size() || !std::isalnum(static_cast<unsigned char>(text[end]));
-                    if (before && after) return true;
-                }
-                return false;
-            };
             if (name.empty()) return false;
-            if (word(name)) return true;
-            static const std::set<std::string_view> kTitles = { "Jarl", "Thane", "Lord", "Lady", "Captain", "General", "Legate",
-                                                                "Brother", "Sister", "High", "Elder", "Master", "Greater", "Lesser",
-                                                                "Young", "Old", "Maiden", "Huntress", "Unbreakable" };
+            if (HasWord(text, name)) return true;
             std::string_view rest = name;
             while (!rest.empty()) {
                 const auto       sp = rest.find(' ');
                 std::string_view w = rest.substr(0, sp);
                 rest = sp == std::string_view::npos ? std::string_view{} : rest.substr(sp + 1);
-                if (w.size() >= 4 && std::isupper(static_cast<unsigned char>(w[0])) && !kTitles.contains(w) && word(w)) return true;
+                if (w.size() >= 4 && std::isupper(static_cast<unsigned char>(w[0])) && !kTitles.contains(w) && HasWord(text, w)) return true;
             }
             return false;
+        }
+
+        std::string_view FirstWord(std::string_view name) { return name.substr(0, name.find(' ')); }
+
+        /** People a telling names who weren't there: named people the mills know, by full name or a first
+         *  name nobody else they know has, other than those SkyrimNet had nearby when the memory formed
+         *  (the People line: the owner, the player, related_actors) and the witnesses folded in. As
+         *  their names, for AddRumour's `absent`. */
+        std::vector<std::string> NamedButAbsent(const std::string& telling, const std::vector<RE::FormID>& present) {
+            constexpr std::size_t    kMaxAbsent = 4;
+            std::vector<std::string> out;
+            auto                     set = Mills::Current();
+            if (!set || telling.empty()) return out;
+            std::set<RE::FormID> there;  // base forms
+            for (auto f : present) {
+                there.insert(f);
+                if (auto it = set->baseOfRef.find(f); it != set->baseOfRef.end()) there.insert(it->second);
+                if (auto* a = RE::TESForm::LookupByID<RE::Actor>(f); a && a->GetActorBase()) there.insert(a->GetActorBase()->GetFormID());
+            }
+            std::map<std::string_view, int> firsts;
+            for (const auto& [k, p] : set->persons) {
+                if (p.unique && !p.name.empty()) ++firsts[FirstWord(p.name)];
+            }
+            for (const auto& [k, p] : set->persons) {
+                if (!p.unique || p.name.empty() || there.contains(p.npc) || there.contains(p.key)) continue;
+                const auto first = FirstWord(p.name);
+                const bool byFirst = first.size() >= 4 && first != std::string_view(p.name) && !kTitles.contains(first) && firsts[first] == 1;
+                if (!HasWord(telling, p.name, true) && !(byFirst && HasWord(telling, first, true))) continue;
+                if (std::find(out.begin(), out.end(), p.name) == out.end()) out.push_back(p.name);
+                if (out.size() >= kMaxAbsent) break;
+            }
+            return out;
         }
 
         /** Two people's memories of one happening that SkyrimNet gave no event in common: formed within
@@ -889,6 +945,21 @@ namespace RumourEngine::Harvest {
                     // and their gossip, and nobody tells their own story back as hearsay.
                     json wereThere = json::array({ a.who.form });
                     for (const auto& [f, mills] : a.witnesses) wereThere.push_back(f);
+                    // Anyone else the telling names wasn't there (SkyrimNet had them nowhere near): the
+                    // talk is about them, and they're the last to hear it.
+                    auto present = r.subjects[i];
+                    for (const auto& [f, mills] : a.witnesses) present.push_back(f);
+                    // Only those the writer, who read the whole memory, says weren't there: SkyrimNet's
+                    // list of who was misses people in a follower's trip summary.
+                    std::vector<std::string> absent, wasThere;
+                    for (auto& n : NamedButAbsent(s->second.telling, present)) {
+                        const auto low = Lower(n);
+                        const auto first = Lower(std::string(FirstWord(n)));
+                        const bool agreed = std::any_of(s->second.absent.begin(), s->second.absent.end(), [&](const std::string& w) {
+                            return w == low || w == first || HasWord(low, w) || HasWord(w, low);
+                        });
+                        (agreed ? absent : wasThere).push_back(std::move(n));
+                    }
                     // The telling is theirs, in the first person: they tell it themselves, and their own
                     // mills, like every other, have it retold as talk about what they told.
                     const json request = { { "source", "RumourEngine" },
@@ -898,15 +969,24 @@ namespace RumourEngine::Harvest {
                                            { "notability", NotabilityOf(a.interest) },
                                            { "subjects", about },
                                            { "topics", s->second.topics },
-                                           { "known_better_by", wereThere } };
+                                           { "known_better_by", wereThere },
+                                           { "absent", absent },
+                                           // Time for them to tell it around before their people are talking
+                                           // about it; they can tell it themselves at once.
+                                           { "delay_hours", Settings::HarvestDelayHours() } };
                     std::string error;
                     const auto  rid = Rumours::Add(Text::Dump(request), error);
                     if (!rid) {
                         SeedFailed(std::move(a), "AddRumour: " + error, now);
                         continue;
                     }
-                    logger::info("Harvest: rumour #{} from {}'s memory {} (interest {:.2f}, {} other witness(es))", rid, a.who.name, a.m.id,
-                                 a.interest, a.witnesses.size());
+                    std::string absentList, thereList;
+                    for (const auto& n : absent) absentList += (absentList.empty() ? "" : ", ") + n;
+                    for (const auto& n : wasThere) thereList += (thereList.empty() ? "" : ", ") + n;
+                    logger::info("Harvest: rumour #{} from {}'s memory {} (interest {:.2f}, {} other witness(es)){}", rid, a.who.name, a.m.id,
+                                 a.interest, a.witnesses.size(),
+                                 (absentList.empty() ? std::string() : fmt::format("; names {}, who {} there", absentList, absent.size() == 1 ? "wasn't" : "weren't")) +
+                                     (thereList.empty() ? std::string() : fmt::format("; names {}, whom the writer puts there", thereList)));
                     MarkScreened(a.m.id, "seeded", rid, a.who.uuid, a.m.events, fmt::format("interest {:.2f}, spread {:.2f}, tell {}", a.interest, a.spread, a.everything ? "everything" : "gist"), now, a.m.day);
                     MarkFolded(a, "same_event", rid, "", now);
                     for (const auto& [f, mills] : a.witnesses) Rumours::Reinforce(rid, mills, f, now, true);

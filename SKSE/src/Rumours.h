@@ -21,6 +21,7 @@ namespace RumourEngine::Rumours {
         std::string key;       // SkyrimNet UUID, or "form:XXXXXXXX" if SkyrimNet doesn't know them
         RE::FormID  formId = 0;
         std::string name;
+        bool        absent = false;  // named in it, but wasn't there: hears the talk last
     };
 
     /** A rumour's stay in one mill. */
@@ -129,8 +130,16 @@ namespace RumourEngine::Rumours {
                                double now, std::size_t max);
 
     /** It has reached them in one of their mills, or they were told it, in earshot of a telling,
-     *  or saw it themselves. */
+     *  or saw it themselves. Someone one of RumourEngine's own rumours is about was there, and
+     *  knows it; someone it names who wasn't there hears it last (reach.subject_share). */
     bool HasHeard(std::int32_t id, RE::FormID formId);
+
+    /** They were told it, were in earshot of a telling, or saw it themselves: not by reach alone. */
+    bool CertainlyHeard(std::int32_t id, RE::FormID formId);
+
+    /** They know it better than the talk: whose story it is, someone on known_better_by, or someone
+     *  one of RumourEngine's own rumours is about who was there. Never told it as talk. */
+    bool KnowsFirstHand(std::int32_t id, RE::FormID formId);
 
     /** A person's fixed roll for a rumour, in [0, 1): the same every time it is asked. `who` is
      *  Gossip::RollKey. */

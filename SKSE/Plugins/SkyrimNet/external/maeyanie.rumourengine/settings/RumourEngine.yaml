@@ -99,7 +99,7 @@ schema:
     - name: "Seconds after any line"
       path: "starter.speaking_seconds"
       type: "int"
-      description: "Real seconds after anyone's line, your followers' chatter included, before a gossip starts telling something, as the speaker may still be saying it. Nothing starts while the game says someone near you is speaking, either. Raise it if tellings start over long lines."
+      description: "Real seconds after anyone's line, your followers' chatter included, before a gossip starts telling something, as the speaker may still be saying it. Nothing starts while the game says someone near you is speaking, either, a bard's song included. Raise it if tellings start over long lines. At 0, neither: nothing waits for anyone to finish."
       defaultValue: 15
       min: 0
       max: 120
@@ -119,6 +119,24 @@ schema:
       type: "float"
       description: "How much of a gossip an NPC must be (0 to 1) to start telling things; below this they only join in. Innkeepers, bards, barmaids and beggars score highest, guards and court wizards lowest (gossips.ini), and a bio that shows someone talkative or close-mouthed moves them."
       defaultValue: 0.6
+      min: 0.0
+      max: 1.0
+      category: "Gossip"
+
+    - name: "Gossip score to ask someone if it's true"
+      path: "starter.ask_subject_score"
+      type: "float"
+      description: "People a rumour is about aren't told it, except that a big enough gossip (0 to 1) may ask them whether it's true, once per rumour. Only someone who hasn't heard it yet is asked. You're never held to this: talk about you is told to you as ever."
+      defaultValue: 0.7
+      min: 0.0
+      max: 1.0
+      category: "Gossip"
+
+    - name: "Gossip score to talk at the same table"
+      path: "starter.same_table_score"
+      type: "float"
+      description: "How much of a gossip (0 to 1) someone must be to pass on talk about a person sitting right there. Below it they may hold back while that person could overhear: always at the score to start a telling with them close by, less the further off they are and the bigger a gossip the teller is. Talk about you is never held back. At the score to start a telling or below, nobody holds back."
+      defaultValue: 0.9
       min: 0.0
       max: 1.0
       category: "Gossip"
@@ -162,6 +180,15 @@ schema:
       defaultValue: 2.0
       min: 0.0
       max: 20.0
+      category: "Gossip"
+
+    - name: "Share who hear it before the person it names"
+      path: "reach.subject_share"
+      type: "float"
+      description: "Someone a rumour names who wasn't there is the last to hear it: once it has reached this share of the people it ever will (0 to 1), at the reach rate, or sooner if they're asked about it or overhear it. At 0.75 and a reach rate of 0.5, about 3 game days. Those it's about who were there know what happened, and don't hear it as talk."
+      defaultValue: 0.75
+      min: 0.0
+      max: 1.0
       category: "Gossip"
 
     - name: "You can be told"
@@ -377,6 +404,15 @@ schema:
       type: "bool"
       description: "Whoever a rumour from memories starts with remembers passing it on, so if asked who's been talking they know it was them, and may own up or lie. Only they do; the people it reaches later hear it offstage. Off, nobody remembers starting a rumour."
       defaultValue: true
+      category: "Harvest"
+
+    - name: "Hours before the talk goes round"
+      path: "harvest.delay_hours"
+      type: "float"
+      description: "Game hours after something becomes a rumour before the people around whoever it started with are talking about it, and so before it spreads further. They can tell it themselves from the start. At 6, a morning's doings are that evening's tavern talk."
+      defaultValue: 6.0
+      min: 0.0
+      max: 48.0
       category: "Harvest"
 
     - name: "Skip the dead"

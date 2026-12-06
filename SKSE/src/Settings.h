@@ -47,6 +47,11 @@ namespace RumourEngine::Settings {
 
     /** Gossip score from which an NPC starts tellings; below it they only join in. */
     double MinTellerScore();
+    /** Gossip score from which someone may ask a person a rumour is about whether it's true, once. */
+    double AskSubjectScore();
+    /** Gossip score from which someone doesn't mind passing on talk about a person sitting at the
+     *  same table; below it they may hold back while that person could overhear. */
+    double SameTableScore();
 
     TellWhere TellPlayer();
     TellWhere TellParty();
@@ -64,6 +69,9 @@ namespace RumourEngine::Settings {
 
     /** The share of a mill a rumour reaches grows at base + gossip x the person's score, per day. */
     double ReachBaseRate();
+    /** Someone a rumour names who wasn't there hears it once it has reached this share of those it
+     *  ever will, at the base rate: about 3 game days at 0.75 and the default rate. */
+    double ReachSubjectShare();
     double ReachGossipRate();
 
     // Spreading (ADR-001, "The mill graph and hops").
@@ -126,6 +134,10 @@ namespace RumourEngine::Settings {
 
     /** Whoever a harvested rumour starts with remembers telling it. */
     bool RememberTelling();
+
+    /** Game hours after a rumour from memories is written before it goes round its teller's people.
+     *  The teller can tell it themselves from the start. */
+    double HarvestDelayHours();
 
     /** Skip the memories of people who have died: the dead start no talk. */
     bool HarvestSkipDead();

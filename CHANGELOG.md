@@ -10,7 +10,9 @@
   spoke in the minute before it, so a conversation with the player still
   holds the starter off. Any line at all, the party's included, still holds
   it off for 15 seconds, and nobody starts while the game says someone near
-  the player is speaking, so a telling isn't said over anyone.
+  the player is speaking, so a telling isn't said over anyone. A bard's song
+  counts; setting the 15 seconds to 0 turns both off, and the log names who
+  was speaking.
 - **The quiet is yours to set.** The three waits are settings now, under
   Gossip: seconds of quiet before a telling (`starter.quiet_seconds`, 30),
   seconds after any line (`starter.speaking_seconds`, 15) and seconds after
@@ -22,6 +24,12 @@
   checks and why each told nothing: paused, combat, someone spoke, the
   player's conversation, nobody near, or, for the gossips in earshot, not a
   gossip, nothing fresh, told already, or nobody close to tell.
+- **Time to tell it around.** You left the apothecary's, stopped at
+  Jorrvaskr, and at the Bannered Mare the innkeeper was already passing on
+  what the two of you had been doing, about three game hours later. A rumour
+  from someone's memories now goes round their people 6 game hours after it's
+  written (`harvest.delay_hours`), and spreads further from then. They can
+  tell it themselves from the start.
 - **The dead start no talk.** A memory from before someone died started talk
   days later. `harvest.skip_dead` (on) leaves out the memories of the dead,
   and a settled follower's time away once they've died.
@@ -31,6 +39,32 @@
   `harvest.same_happening_hours` (half an hour) of each other, by people with
   a group in common, now become one rumour when they were together: either
   memory names the other person, or both name someone besides the player.
+
+- **The last to hear the gossip about you.** People don't gossip about
+  someone to their face, so the talk about you goes round everyone else first
+  ([#3](https://github.com/Maeyanie/RumourEngine/issues/3)).
+  - **Who was there.** Those a rumour from memories is about were there:
+    SkyrimNet had them nearby when the memory formed. They know what happened,
+    and don't hear it as talk.
+  - **Who wasn't.** Someone the telling names who wasn't there (the one a
+    potion-seller confides she's sweet on) used to hear it like anyone, and
+    could pass it on. The writer of the first telling, who reads the whole
+    memory, says who wasn't there. Now they're the last to hear it: once most people who'll
+    hear it have (`reach.subject_share`, about 3 game days), or sooner if
+    they're asked about it or overhear it.
+  - **Not told, except "is it true?"** Nobody tells someone talk about
+    themselves, except that a big gossip (`starter.ask_subject_score`, 0.7) may
+    ask them whether it's true, once. A witness the rumour names leaves the
+    telling to the one whose story it is.
+  - **Not your own story back, either.** A gossip told a woman her own story,
+    which she had told the gossip the day before, as talk about "some outlander
+    woman": only those the telling named were kept from hearing it. Now nobody
+    who was there is told it as talk, named or not.
+  - **Mostly not to their face.** A gossip may hold back from passing on talk
+    about someone who could overhear: a careful one always with them close by,
+    Viola Giordano about half the time, a born gossip never
+    (`starter.same_table_score`, 0.9). Talk about you is never held back.
+  - **API: `absent`** lists people a rumour is about who weren't there.
 
 The starter changes, skipping the dead and the first version of the fold are
 from WingedGuardian's [#4](https://github.com/Maeyanie/RumourEngine/pull/4).

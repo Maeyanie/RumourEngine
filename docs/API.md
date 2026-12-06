@@ -166,6 +166,9 @@ ends, everyone in the party then is in that rumour's `known_better_by`.
 Everyone RumourEngine lists in its own rumours' `known_better_by` was there:
 the memory's owner and its witnesses, or the party. They aren't told it as
 talk, and the gossip starter can pick them to tell it as something they saw.
+The other subjects of a rumour from memories were there too (SkyrimNet had
+them nearby), and go by their own memory of it; someone the telling names who
+wasn't there is a subject marked `absent`, and the last to hear it.
 
 ## C API
 
@@ -313,6 +316,7 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   "happened": 112.5,                  // optional: the game day it happened, if that was earlier
   "heard_by": ["Skyrim.esm:0x01A694"],// optional: people who certainly know it, whatever their mill
   "known_better_by": ["General Tullius"], // optional: people you give a fuller account; kept out of their talk
+  "absent": ["Maven Black-Briar"],    // optional: people it's about who weren't there; the last to hear it
   "if_absent": false,                 // true: if this source and key exist, change nothing
   "patch": false,                     // true: change only the fields given (see Updating)
   "topics": ["politics"],             // optional: stored, for the interest table to come
@@ -407,7 +411,14 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   request again changes nothing.
 - **`subjects`** are matched by name in each version. A subject a version
   names hears it as "People are saying this about you", and `about_them` is
-  true for them in `GetRumoursForActor`.
+  true for them in `GetRumoursForActor`. The gossip starter doesn't tell a
+  subject it, except that a big gossip (`starter.ask_subject_score`) may ask
+  them whether it's true, once, and may hold back from passing it on where
+  they could overhear. The player is told talk about them as ever.
+- **`absent`** (added after 1.2.0) lists people it's about who weren't there.
+  They're subjects too, and the last to hear it: it reaches them once it has
+  reached most of those it will (`reach.subject_share`), or when they're
+  asked about it or overhear it. `GetRumour` marks them `"absent": true`.
 - **`heard_by`** makes `HasHeard` true for those people, so a gossip with
   the rumour picks someone else to tell it to. Use it for witnesses. It doesn't
   put the rumour in their prompt if their own mills don't have it.
@@ -467,7 +478,7 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   "text": "…", "notability": 0.6, "secrecy": 0.0, "scope": "spread", "created": 115.32,
   "retell_origin": false, "known_better_by": [{ "key": "…", "form": 20, "name": "General Tullius" }],
   "topics": ["politics"],
-  "subjects": [{ "key": "4627100", "name": "Rennard", "form": 20 }],
+  "subjects": [{ "key": "4627100", "name": "Rennard", "form": 20 }],  // "absent": true on one who wasn't there
   "mills": [
     { "id": "whiterun.court", "arrived": 115.57, "fresh_until": 121.17, "notability": 0.6,
       "hops": 0, "airings": 1, "version": "…", "fact": false, "names_subjects": ["4627100"] }
@@ -486,7 +497,9 @@ them (see Who has heard it). Talk about them comes first, then their guild's
 or faction's, then the freshest. Someone in the player's party gets
 `[]`, because the party isn't in any mill while it travels. A version that
 isn't written yet is left out and requested, so it can appear on a later call.
-A rumour whose `known_better_by` lists them is left out.
+A rumour whose `known_better_by` lists them is left out, and so is one of
+RumourEngine's own about them, unless they're `absent` from it, when it waits
+until they'd be the last to hear it.
 
 ```jsonc
 [{ "id": 12, "mill": "whiterun.court", "text": "…", "arrived": 115.57,

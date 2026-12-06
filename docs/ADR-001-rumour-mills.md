@@ -892,12 +892,16 @@ The **GossipStarter** follows FactionEngine's version:
   party's included, still holds the starter off for 15 s, and the main-thread
   look starts nothing while the game's `IsTalking` condition holds for the
   player or anyone within earshot of a telling. The telling's log line gives
-  the seconds since the last line, and whose. The three waits are settings:
+  the seconds since the last line, and whose; the tally names whoever
+  `IsTalking` caught. At `starter.speaking_seconds` 0 the `IsTalking` check is
+  off too: the player has chosen not to wait for lines. *Seen in play
+  2026-12-04:* `IsTalking` does fire, and a bard's songs at the Bannered Mare
+  held off up to 70% of checks in ten minutes with short breaks between
+  them, though tellings still came in those breaks. The three waits are settings:
   `starter.quiet_seconds` (30), `starter.speaking_seconds` (15) and
   `starter.player_quiet_seconds` (60), the last also how soon after the
-  player a party line counts as an answer. *To check in play:* that
-  `IsTalking` sees SkyrimNet's speech at all, and whether a bard's song keeps
-  a tavern from ever being quiet.
+  player a party line counts as an answer. *Still to check in play:* whether
+  `IsTalking` sees SkyrimNet's own speech, as well as the game's voiced lines.
 - **The next item.** A gossip whose first item can't be told here (told
   already, or nobody close it may go to) tries their next, up to four. Only
   the first is marked in their bio, so a later one is named in the narration.
@@ -905,6 +909,11 @@ The **GossipStarter** follows FactionEngine's version:
   checks and the reason each told nothing ("Gossip starter, last 10 min: 151
   checks, 0 told; nothing told: 116 paused, or a menu or dialogue is open;
   ..."), with a count of the gossips in earshot by why they didn't tell.
+  *Since 2026-12-06* it also names the gossips in earshot who weren't free
+  to start anything, and why (in a scene, with the scene's quest; an intimate
+  scene; talking with the player; asleep; busy by SkyrimNet), with how many
+  checks: Mikael at the Bannered Mare told one rumour in hours of testing
+  while the others there told dozens, and nothing said why.
 - **Cooldowns:** once per gossip per item, a minimum gap between starts, and a
   per-item cooldown once it has been aired.
 - **Airings are logged** with everyone in earshot, who have all now heard it.
@@ -940,8 +949,11 @@ says:
 **"Is it true that…?"** is one form a telling can take, with no setting of its
 own. When the listener is one of the rumour's subjects and **that mill's
 version still names them**, the gossip asks them about it instead of telling
-it. By then it probably isn't true. The same target rules apply, and NPC
-subjects can always be asked.
+it. By then it probably isn't true. The same target rules apply. *Since
+2026-12-03* an NPC subject is asked only by a gossip at or above
+`starter.ask_subject_score` (0.7), and only while they haven't heard it, so
+once (see [the last to hear](#the-last-to-hear-the-gossip-about-you)). The
+player can still always be asked.
 
 **Most versions stop naming anyone after a hop or two.** In the stage 0
 panel, "Rennard" became "some Breton sellsword", then "a foreigner", then "a
@@ -964,6 +976,83 @@ person it's about. So:
 - **The bio follows the same rule.** "People are saying this about you" is
   shown only for a version that names that NPC. An unnamed one is shown as
   ordinary talk.
+
+#### The last to hear the gossip about you
+
+*Added 2026-12-03, the user's call, from issue #3.* People don't gossip about
+someone to their face, so the talk about you goes round everyone else first.
+What 1.2.0 already did: the one whose memory it was tells it as their own, and
+witnesses and the party at a quest's end go by what they saw. This is about
+the others a rumour names.
+
+- **Who was there.** A harvested rumour's subjects come from the People line
+  the seed writer picks from: the owner, the player, and SkyrimNet's
+  `related_actors` for the memory. Sampling 400 memories on the dev save, that
+  list is everyone SkyrimNet had nearby when the memory formed, bystanders
+  included (the guards at the stables, the courtiers in the Blue Palace). So
+  every subject the writer picks was there, like whoever sold Arcadia the loot.
+  They know what happened, and go by their own memory of it: one of
+  RumourEngine's own rumours is left out of their talk, as for
+  `known_better_by`, and `HasHeard` is true for them.
+- **Who wasn't.** Someone the telling names who isn't on that line (the one
+  Arcadia has a crush on) wasn't there, and until now wasn't a subject at all:
+  they heard the talk like anyone, and could pass it on. After seeding, the DLL
+  looks in the telling for named people the mills know, by full name or a
+  first name nobody else they know has (titles like "Jarl" never alone, and
+  not a possessive before a capitalised word, as in "Arcadia's Cauldron"), and
+  adds them as subjects marked `absent`, up to four. A client can mark its
+  own with `absent` (API.md). *Since 2026-12-06* only those the seed writer
+  also lists on its `absent:` line: a follower's trip summary named Kindrick
+  questioned in the Bannered Mare "while Hulda paid out", and SkyrimNet had
+  neither on its list, so both were taken as absent. The writer reads the
+  whole memory; the DLL still decides who the names are, so a wrong name from
+  the writer costs nothing. The log names those the writer puts there.
+- **The absent hear it last.** It reaches them once it has had time to reach
+  `reach.subject_share` (0.75) of those it ever will, at the base reach rate
+  of someone who never gossips: about 3 game days at the defaults. Sooner if
+  they're asked about it, or are in earshot of a telling.
+- **Nobody tells it to them.** A subject, there or not, isn't picked to be
+  told, except that a gossip at or above `starter.ask_subject_score` (0.7) may
+  ask them whether it's true, while they haven't heard it, so once. The player
+  is told talk about the player as ever. Success here is an absence, so the
+  log says when someone is passed over ("doesn't tell rumour #N to X: ..."),
+  once a game hour, and the starter's tally counts the gossips who had only
+  such people close by.
+- **Nor their own story back.** Whose story it is, anyone on
+  `known_better_by`, and someone one of RumourEngine's own rumours is about
+  who was there are never told it as talk, nor a first-hand telling of what
+  they saw with the teller, whether or not the version still names them.
+  *Found in play 2026-12-04:* a gossip told a woman her own story, which she
+  had told the gossip the day before, as talk about "some outlander woman":
+  1.2.0 only kept the people a version names from being told it.
+- **Nor tells it.** A witness a rumour names leaves the telling to the one
+  whose story it is. Some would talk, but which can't be told, and someone who
+  talks when they shouldn't is more jarring than someone who doesn't.
+- **Not to their face, mostly.** When someone would pass on talk about a
+  person who could overhear (in earshot of the teller), they may hold back and
+  try their next item. The chance is caution x closeness: caution is 1 at
+  `starter.min_teller_score` and 0 at `starter.same_table_score` (0.9),
+  closeness 1 beside them and 0 at the edge of earshot. So a 0.6 gossip never
+  tells it with them close by, Viola Giordano (0.78) waits about half the
+  time, and Tythis Ulen (0.96) doesn't care. The roll is fixed per teller,
+  rumour and person for a game hour, or checks every few seconds would wear it
+  down. Never for talk about the player (the user: overhearing what's said
+  about you is most of the fun), nor a first-hand telling. Overhearing is one
+  of the two ways the absent learn of it, and SkyrimNet may let them answer:
+  so a chance, not a rule. The user's point: we only notice the gossip we did
+  overhear, so experience can't say how often it happens.
+- **Client rumours** keep their subjects as before: a subject a version names
+  still has it as talk about them, and is told it only by a big gossip's
+  question. A client knows who was there, and can use `known_better_by` or
+  `absent`.
+- **In play (2026-12-03 to 12-06):** seen working: absent subjects found
+  (Carlotta on #216, Ragnar on #228), a passed-over listener ("doesn't tell
+  rumour #218 to Aela: it's about them, and they've heard it already"), the
+  below-the-score case (Jon Battle-Born at 0.68 asking the player instead of
+  Hulda), and an absent subject learning it by overhearing (Hulda, #224).
+  *Still pending:* an NPC subject actually asked "is it true", and a telling
+  actually held back for someone in earshot. Both need the right people
+  together, and neither has come up; a fault there wouldn't show in play.
 
 ### Lifecycle
 
@@ -1234,7 +1323,8 @@ ones:
   `harvest.screen_threshold` (0.6), `harvest.gossip_threshold_bonus` (0.25),
   `harvest.min_interest` (3), `harvest.max_actors` (10),
   `harvest.memories_per_actor` (6), `harvest.max_seeds_per_sweep` (6),
-  `harvest.skip_dead` (on), `harvest.same_happening_hours` (0.5), and
+  `harvest.skip_dead` (on), `harvest.same_happening_hours` (0.5),
+  `harvest.delay_hours` (6), and
   the `rumour_seed` and `rumour_screen` variants for their models
 - `mill_floor` (4)
 - `spread.tick_hours` (2), `spread.decay_local` (0.9),
@@ -1256,7 +1346,8 @@ ones:
   a decision provider), and the `rumour_quest` variant for its model
 - `starter_cooldown_seconds`, `item_cooldown_minutes`,
   `starter.quiet_seconds` (30), `starter.speaking_seconds` (15),
-  `starter.player_quiet_seconds` (60)
+  `starter.player_quiet_seconds` (60), `starter.ask_subject_score` (0.7),
+  `starter.same_table_score` (0.9), `reach.subject_share` (0.75)
 
 A dedicated trace log, `RumourEngine_Trace.log`, records every seed, hop,
 version, airing and retirement, separate from the main log. NarrativeEngine
@@ -1469,6 +1560,16 @@ C++ exists.
      three such pairs, as SkyrimNet gives off-screen memories no
      `related_actors`. With the names added it finds all three, and nothing
      else within the half hour.
+   - **Time to tell it around.** *Added 2026-12-04, the user's call:* the
+     player left Arcadia's shop, stopped at Jorrvaskr, and at the Bannered
+     Mare Hulda was already passing on what they had been doing. The memory
+     was harvested 17 game minutes after it formed and went round Whiterun's
+     commons at once, where an innkeeper's reach is fastest: she told it about
+     three game hours after the event. A rumour from memories now reaches its
+     teller's mills `harvest.delay_hours` (6) after it is written, through
+     the API's `delay_hours`, and its hops later by as much. The teller has
+     it from the start, to tell first-hand: their people talk about it once
+     they've had time to tell it around.
    - **The dead start no talk.** `harvest.skip_dead` leaves out the memories
      of someone who has died, and a settled follower's time away once they
      have. *Added 2026-12-02 (from PR #4):* a memory from before a death,

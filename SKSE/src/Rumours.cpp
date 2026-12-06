@@ -504,6 +504,25 @@ namespace RumourEngine::Rumours {
             return (who.form && g_heardForms.contains({ id, who.form })) || (who.base && g_heardForms.contains({ id, who.base }));
         }
 
+        /** Someone a rumour names who wasn't there hears it last: once the talk has had time to reach
+         *  reach.subject_share of those it ever will, at the pace of someone who never gossips. */
+        bool HeardLast(const Presence& p, double now) {
+            const double days = std::min(now, p.freshUntil) - p.arrived;
+            if (days <= 0.0) return false;
+            const double share = Settings::ReachSubjectShare();
+            if (share <= 0.0) return true;
+            if (share >= 1.0) return false;
+            return 1.0 - std::exp(-Settings::ReachBaseRate() * days) >= share;
+        }
+
+        /** This person's entry among the rumour's subjects, if it is about them. Call with g_lock held. */
+        const Subject* SubjectFor(const Rumour& r, RE::FormID self, RE::FormID base) {
+            for (const auto& s : r.subjects) {
+                if (s.formId && (s.formId == self || (base && s.formId == base))) return &s;
+            }
+            return nullptr;
+        }
+
         /** Whether the rumour has reached this person in this mill, where it has arrived. */
         bool HeardIn(const Rumour& r, const std::string& mill, const Presence& p, const Listener& who, const Mills::MillSet* set,
                      double now) {
@@ -562,7 +581,11 @@ namespace RumourEngine::Rumours {
 
         nlohmann::json DescribeLocked(const Rumour& r) {
             nlohmann::json subjects = nlohmann::json::array();
-            for (const auto& s : r.subjects) subjects.push_back({ { "key", s.key }, { "name", s.name }, { "form", s.formId } });
+            for (const auto& s : r.subjects) {
+                nlohmann::json x = { { "key", s.key }, { "name", s.name }, { "form", s.formId } };
+                if (s.absent) x["absent"] = true;
+                subjects.push_back(std::move(x));
+            }
             nlohmann::json mills = nlohmann::json::array();
             for (const auto& [id, p] : r.mills) {
                 auto v = r.versions.find(id);
@@ -589,8 +612,9 @@ namespace RumourEngine::Rumours {
         void WriteDetails(sqlite3* db, const Rumour& r, double now) {
             Stmt(db, "DELETE FROM rumour_subjects WHERE rumour_id = ?;").Bind(1, r.id).Run();
             for (const auto& s : r.subjects) {
-                Stmt(db, "INSERT OR REPLACE INTO rumour_subjects(rumour_id, subject, name, form_id, game_time) VALUES(?,?,?,?,?);")
-                    .Bind(1, r.id).Bind(2, s.key).Bind(3, s.name).Bind(4, std::int64_t(s.formId)).Bind(5, now).Run();
+                Stmt(db, "INSERT OR REPLACE INTO rumour_subjects(rumour_id, subject, name, form_id, game_time, absent) VALUES(?,?,?,?,?,?);")
+                    .Bind(1, r.id).Bind(2, s.key).Bind(3, s.name).Bind(4, std::int64_t(s.formId)).Bind(5, now)
+                    .Bind(6, std::int64_t(s.absent ? 1 : 0)).Run();
             }
             for (const auto& [mill, p] : r.mills) {
                 Stmt st(db, "INSERT INTO rumour_mills(rumour_id, mill, parent_mill, hops, notability, fresh_until, airings, arrived, game_time) "
@@ -768,11 +792,11 @@ namespace RumourEngine::Rumours {
                 if (!x.key.empty()) g_byKey[{ x.source, x.key }] = x.id;
                 g_rumours.emplace(x.id, std::move(x));
             }
-            Stmt s(db, "SELECT rumour_id, subject, name, form_id FROM rumour_subjects;");
+            Stmt s(db, "SELECT rumour_id, subject, name, form_id, absent FROM rumour_subjects;");
             while (s.Row()) {
                 auto* x = FindAny(static_cast<std::int32_t>(s.I(0)));
                 if (!x) continue;
-                x->subjects.push_back({ s.S(1), static_cast<RE::FormID>(s.I(3)), s.S(2) });
+                x->subjects.push_back({ s.S(1), static_cast<RE::FormID>(s.I(3)), s.S(2), s.I(4) != 0 });
             }
             Stmt m(db, "SELECT rumour_id, mill, parent_mill, hops, notability, fresh_until, airings, game_time, "
                        "COALESCE(arrived, game_time) FROM rumour_mills;");
@@ -864,10 +888,13 @@ namespace RumourEngine::Rumours {
             }
             out["known_better_by"] = known;
             auto subjects = nlohmann::json::array();
+            auto absent = nlohmann::json::array();
             for (const auto& s : r.subjects) {
                 if (s.formId) subjects.push_back(s.formId);
+                if (s.formId && s.absent) absent.push_back(s.formId);
             }
             out["subjects"] = subjects;
+            if (!absent.empty()) out["absent"] = absent;
             for (const auto& [k, v] : patch.items()) {
                 if (k == "versions" && v.is_object()) {
                     if (!out["versions"].is_object()) out["versions"] = nlohmann::json::object();
@@ -961,6 +988,22 @@ namespace RumourEngine::Rumours {
                 auto who = SubjectsOf(s, set.get());
                 if (who.empty()) logger::warn("AddRumour ({}): unknown subject {} (not a form, and nobody's name)", r.source, s.dump());
                 r.subjects.insert(r.subjects.end(), who.begin(), who.end());
+            }
+        }
+        // People it is about who weren't there: subjects too, who hear the talk last.
+        if (j.contains("absent") && j["absent"].is_array()) {
+            for (auto& s : j["absent"]) {
+                auto who = SubjectsOf(s, set.get());
+                if (who.empty()) logger::warn("AddRumour ({}): unknown absent subject {} (not a form, and nobody's name)", r.source, s.dump());
+                for (auto& w : who) {
+                    auto it = std::find_if(r.subjects.begin(), r.subjects.end(), [&](const Subject& x) { return x.key == w.key; });
+                    if (it != r.subjects.end()) {
+                        it->absent = true;
+                    } else {
+                        w.absent = true;
+                        r.subjects.push_back(std::move(w));
+                    }
+                }
             }
         }
         // People a client gives a fuller account of it, so it stays out of their talk.
@@ -1314,12 +1357,18 @@ namespace RumourEngine::Rumours {
                                 [&](const Subject& s) { return s.formId && (s.formId == self || s.formId == selfBase); })) {
                     continue;
                 }
+                // Someone one of RumourEngine's own rumours is about was there (SkyrimNet had them nearby
+                // when the memory formed), and goes by their own memory of it, as those on
+                // known_better_by do. Someone it names who wasn't there hears the talk last.
+                const Subject* about = SubjectFor(r, self, selfBase);
+                if (about && !about->absent && r.source == "RumourEngine") continue;
+                const bool last = about && about->absent;
                 const bool certain = CertainlyHeard(id, who);
                 for (const auto& m : order) {
                     auto p = r.mills.find(m);
                     if (p == r.mills.end() || Stale(p->second, now) || p->second.arrived > now) continue;
                     // In their mill, but it hasn't got to them yet.
-                    if (!certain && !HeardIn(r, m, p->second, who, set.get(), now)) continue;
+                    if (!certain && !(last ? HeardLast(p->second, now) : HeardIn(r, m, p->second, who, set.get(), now))) continue;
                     auto v = r.versions.find(m);
                     if (v == r.versions.end()) {
                         // Still to be written. Their other mills may have it.
@@ -1374,18 +1423,46 @@ namespace RumourEngine::Rumours {
         const auto mills = set ? set->MillsFor(formId) : std::vector<std::string>{};
         const auto key = ActorKey(formId);
         const auto who = ListenerOf(set.get(), formId, 0);
+        RE::FormID base = 0;
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(formId); a && a->GetActorBase()) base = a->GetActorBase()->GetFormID();
         std::lock_guard lk(g_lock);
         auto            it = g_rumours.find(id);
         if (it == g_rumours.end()) return false;
         if (g_heard.contains({ id, key }) || CertainlyHeard(id, who)) return true;
+        // Someone RumourEngine's own rumour is about was there; someone it names who wasn't hears it last.
+        const Subject* about = SubjectFor(it->second, formId, base);
+        if (about && !about->absent && it->second.source == "RumourEngine") return true;
+        const bool   last = about && about->absent;
         const double now = Now();
         for (const auto& m : mills) {
             auto p = it->second.mills.find(m);
-            if (p != it->second.mills.end() && p->second.arrived <= now && HeardIn(it->second, m, p->second, who, set.get(), now)) {
+            if (p != it->second.mills.end() && p->second.arrived <= now &&
+                (last ? HeardLast(p->second, now) : HeardIn(it->second, m, p->second, who, set.get(), now))) {
                 return true;
             }
         }
         return false;
+    }
+
+    bool KnowsFirstHand(std::int32_t id, RE::FormID formId) {
+        RE::FormID base = 0;
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(formId); a && a->GetActorBase()) base = a->GetActorBase()->GetFormID();
+        std::lock_guard lk(g_lock);
+        auto            it = g_rumours.find(id);
+        if (it == g_rumours.end()) return false;
+        const auto& r = it->second;
+        auto        is = [&](const Subject& s) { return s.formId && (s.formId == formId || (base && s.formId == base)); };
+        if (std::any_of(r.knownBetterBy.begin(), r.knownBetterBy.end(), is) || (r.teller && is(*r.teller))) return true;
+        const Subject* about = r.source == "RumourEngine" ? SubjectFor(r, formId, base) : nullptr;
+        return about && !about->absent;
+    }
+
+    bool CertainlyHeard(std::int32_t id, RE::FormID formId) {
+        auto       set = Mills::Current();
+        const auto key = ActorKey(formId);
+        const auto who = ListenerOf(set.get(), formId, 0);
+        std::lock_guard lk(g_lock);
+        return g_heard.contains({ id, key }) || CertainlyHeard(id, who);
     }
 
     void NoteAiring(std::int32_t id, const std::string& mill, RE::FormID teller, RE::FormID listener,
@@ -1643,7 +1720,9 @@ namespace RumourEngine::Rumours {
                 }
                 for (const auto& m : mills) {
                     auto p = r.mills.find(m);
-                    if (p == r.mills.end() || p->second.arrived > now || Stale(p->second, now)) continue;
+                    // The teller has it at once: the talk goes round their people only after
+                    // harvest.delay_hours, while they're out telling it.
+                    if (p == r.mills.end() || (!own && p->second.arrived > now) || Stale(p->second, now)) continue;
                     // Their own, as they told it; anyone else's as their own people tell it, once written.
                     std::string              text = r.text;
                     std::vector<std::string> names;
