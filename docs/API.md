@@ -459,7 +459,13 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   topic `"old_news"` (added after 1.2.0) is kept as its own text, with no
   account written from its tellings and no date in the header ("Old news,
   talked about across Skyrim:"): for news whose day isn't known, already
-  written as what people know. FactionEngine's
+  written as what people know, and it's a candidate whatever its reach.
+  *Added after 1.2.0:* a rumour that isn't kept for all of Skyrim may be kept
+  for the towns where it was famous, the town mills where it stayed near its
+  full strength, when the decision model says people there will still bring
+  it up a year from now (`promote.local_lasting`, 0.3). Only people living
+  there have that entry ("Old news from …, talked about in Falkreath:"), and
+  `get_rumourengine_heard` lists it only for them. FactionEngine's
   marches all carry notability 0.9, so notability alone can't tell a war's
   outbreak from one more skirmish; the question can. Send `always` for the
   events you know are history, and `never` for those you keep track of

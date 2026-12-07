@@ -12,6 +12,13 @@ as a yardstick.
     python lasting_panel.py --db ... --openrouter            # typesafe/jev-1.14, as SkyrimNet sends it
     python lasting_panel.py --db ... --model d3 --url http://host:11434/v1/systemone --keep 0.75
     python lasting_panel.py --db ... --model kev:4b-q8_0 --keep 0.6    # Ollama wants the full tag
+    python lasting_panel.py --db ... --openrouter --setting ... --local --keep 0.3   # promote.local_lasting
+
+--local asks the second question, `lasting_here`, of each rumour that was famous in a few towns only
+(the town mills where it stayed at 0.85 of its peak strength, as Rumours.cpp FamousMills has it), with
+those towns named, plus a yardstick of made-up local events. Town names come from the mills dump
+(RumourEngine_Mills.json, --mills), so they read "Dragonbridge" where the game says "Dragon Bridge".
+Pass --setting: without the player's setting Jev reads about 0.2 lower than the template does.
 
 --openrouter uses OpenRouter's decisions endpoint with the key in OPENROUTER_API_KEY.
 
@@ -39,16 +46,38 @@ YARDSTICK = [
     ("drop", "Ysolda was seen kissing a Khajiit caravan trader behind the Bannered Mare."),
 ]
 
+# Keep in step with the template's lasting_here question.
+LOCAL_QUESTION = ("`rumour` went round {where} by word of mouth. A year from now, will ordinary people in {where} still "
+                  "remember it and bring it up, the way a town remembers a murder, a fire, a feud or a fall from grace? "
+                  "Judge the matter itself, not how juicy the telling is.")
+LOCAL_CRITERIA = {"true": "Yes: people there will still remember it and talk of it a year from now.",
+                  "false": "No: within a season it will be old talk there, remembered only by those it touched."}
+LOCAL_YARDSTICK = [
+    ("keep", "Falkreath", "A dragon came down on Falkreath and burned the houses along the road. The guards brought it down in the end, but it killed four of them before it fell."),
+    ("keep", "Riverwood", "Fire took the Riverwood mill in the night. Hod got Gerdur's children out through the smoke, and the whole village turned out with buckets; it's being rebuilt."),
+    ("keep", "Riften", "Bandits poisoned Riften's well, and a dozen people died of it before the priests found out what it was."),
+    ("keep", "Whiterun", "A Battle-Born son killed a Gray-Mane in a brawl outside the Bannered Mare, and the two families have drawn steel in the market twice since."),
+    ("?", "Solitude", "A ship went down in the harbour mouth in a storm with all hands, eleven Solitude men among them, and the bodies washed up for a week."),
+    ("?", "Whiterun", "Ysolda took the Jarl as a paying client in the Breezehome kitchen."),
+    ("drop", "Whiterun", "Ysolda was seen kissing a Khajiit caravan trader behind the Bannered Mare."),
+    ("drop", "Whiterun", "Arcadia paid two adventurers nearly five thousand gold for a big haul of nirnroot and alchemy goods."),
+    ("drop", "Whiterun", "Belethor put his prices up again, and Ysolda says she'll buy elsewhere."),
+]
+FAMOUS = 0.85  # Rumours.cpp kFamous
+MOST_PLACES = 4  # Promote.cpp kMostPlaces
+
 
 OPENROUTER = "https://openrouter.ai/api/alpha/decisions"
 
 
-def ask(url, model, setting, text, key=None):
+def ask(url, model, setting, text, key=None, where=None):
     state = {"rumour": text}
     if setting:
         state = {"setting": setting, "rumour": text}
-    body = {"model": model, "state": state,
-            "questions": {"lasting": {"type": "noul", "instructions": QUESTION, "criteria": CRITERIA}}}
+    q = {"type": "noul", "instructions": QUESTION, "criteria": CRITERIA}
+    if where:
+        q = {"type": "noul", "instructions": LOCAL_QUESTION.format(where=where), "criteria": LOCAL_CRITERIA}
+    body = {"model": model, "state": state, "questions": {"lasting": q}}
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "Bearer " + key
@@ -66,6 +95,9 @@ def main():
     ap.add_argument("--model", help="default d3, or typesafe/jev-1.14 with --openrouter")
     ap.add_argument("--keep", type=float, default=0.4, help="promote.lasting, to count what would be kept")
     ap.add_argument("--min-notability", type=float, default=0.0, help="skip rumours below this")
+    ap.add_argument("--local", action="store_true", help="ask lasting_here of rumours famous in a few towns only")
+    ap.add_argument("--mills", default=os.path.expanduser(r"~\Documents\My Games\Skyrim Special Edition\SKSE\RumourEngine_Mills.json"),
+                    help="the DLL's mills dump, for --local's towns")
     a = ap.parse_args()
     key = None
     if a.openrouter:
@@ -79,6 +111,8 @@ def main():
     if a.setting:
         setting = re.sub(r"\{#.*?#\}", "", open(a.setting, encoding="utf-8").read(), flags=re.S).strip()
     c = sqlite3.connect("file:" + a.db + "?mode=ro", uri=True)
+    if a.local:
+        return local_panel(a, c, setting, key)
     rows = c.execute("SELECT id, source, notability, game_time, text FROM rumours WHERE notability >= ? ORDER BY id",
                      (a.min_notability,)).fetchall()
     out = []
@@ -102,6 +136,39 @@ def main():
         kept = sum(1 for o in real if o[0] >= a.keep)
         rate = f", about {kept / span * 30:.1f} a game month" if span > 1 else ""
         print(f"\n{kept} of {len(real)} rumours at {a.keep}{rate} (* marks them).")
+
+
+def local_panel(a, c, setting, key):
+    """The town question, of the retired rumours famous in a few towns only, and the local yardstick."""
+    mills = json.load(open(a.mills, encoding="utf-8"))["mills"]
+
+    def town(m):
+        x = mills.get(m, {})
+        return None if x.get("kind") == "institution" else (x.get("settlement") or m.split(".")[0]).replace("_", " ").title()
+
+    out = []
+    for rid, n, text in c.execute("SELECT id, notability, text FROM rumours WHERE retired_time IS NOT NULL AND notability >= ? ORDER BY id",
+                                  (a.min_notability,)).fetchall():
+        rows = c.execute("SELECT mill, notability FROM rumour_mills WHERE rumour_id = ?", (rid,)).fetchall()
+        if not rows:
+            continue
+        peak = max(x[1] for x in rows)
+        places = sorted({t for m, nn in rows if nn >= FAMOUS * peak - 1e-9 for t in [town(m)] if t})
+        if not places or len(places) > MOST_PLACES:
+            continue
+        where = places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
+        p = ask(a.url, a.model, setting, text, key, where)
+        out.append((p, f"#{rid}", where, n, text))
+        print(f"{p:.2f}  #{rid:<4} {where[:28]:28} n {n:.2f}  {text[:90]}", flush=True)
+    for want, where, text in LOCAL_YARDSTICK:
+        p = ask(a.url, a.model, setting, text, key, where)
+        out.append((p, f"({want})", where, -1.0, text))
+    print(f"\nBy the answer, in the towns where each was famous ({a.model}):")
+    for p, tag, where, n, text in sorted(out, reverse=True):
+        mark = "*" if p >= a.keep else " "
+        print(f"{mark} {p:.2f}  {tag:7} {where[:24]:24} {text[:110]}")
+    real = [o for o in out if o[3] >= 0]
+    print(f"\n{sum(1 for o in real if o[0] >= a.keep)} of {len(real)} local rumours at {a.keep} (* marks them).")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,9 @@
    One request per candidate, sent by Promote.cpp when a rumour retires stale having reached a fair
    share of people (promote.min_reach). The DLL reads `lasting`, a noul whose probability of true
    must reach promote.lasting (0.35) for the rumour to become world knowledge.
+   With lasting_where (the towns where it stayed near full strength, at most 4), `lasting_here`
+   asks the same of those towns; when `lasting` doesn't keep it, lasting_here >= promote.local_lasting
+   (0.3) keeps it for the people there only.
 
    Asked of the first telling, not of how juicy any version made it. Calibrated on the user's save
    (141 rumours, 2026-11-20) with tools/lasting_panel.py:
@@ -21,7 +24,16 @@
                 Jarl 0.49, the Maven warrant 0.33, harvested 0.47 at most. About 0.6 there: 5 of
                 the save's 145 kept, the war and 4 proclamations or letters.
 
-   Context: lasting_text. A criterion is exactly one line. #}
+   lasting_here, on made-up events with the town named (2026-12-07, with the player's setting):
+   a dragon killing four guards at Falkreath 0.67 (across Skyrim 0.33 to 0.36), the Riverwood mill
+   burned 0.60 to 0.64 (across Skyrim 0.12), a poisoned well in Riften 0.50, a Battle-Born killing a
+   Gray-Mane 0.49, Ysolda taking the Jarl as a client 0.39, a Solitude ship lost with all hands 0.35,
+   Nazeem jailed 0.23 (the telling says nothing of why it matters), a kiss, a sale, prices and
+   drinks 0.08 to 0.17. 0.4 keeps the landmarks and not the scandal; 0.3 (the default) the scandal and the ship
+   too. On the save's own talk, the town's best read 0.33 (Vesyra's debt in blood, the trolls at
+   Darkshade Copse); letters between factions read up to 0.50, which is why only towns are places.
+
+   Context: lasting_text, lasting_where. A criterion is exactly one line. #}
 [ state setting ]
 {{ render_template("submodules\\system_head\\0010_setting") }}
 [ end state ]
@@ -37,3 +49,13 @@ true: Yes: it will be remembered and talked of across Skyrim for a year or more.
 false: No: within a season it will be old talk, remembered only by those it touched.
 [ end criteria ]
 [ end question ]
+{% if lasting_where and lasting_where != "" %}
+
+[ question lasting_here noul ]
+`rumour` went round {{ lasting_where }} by word of mouth. A year from now, will ordinary people in {{ lasting_where }} still remember it and bring it up, the way a town remembers a murder, a fire, a feud or a fall from grace? Judge the matter itself, not how juicy the telling is.
+[ criteria ]
+true: Yes: people there will still remember it and talk of it a year from now.
+false: No: within a season it will be old talk there, remembered only by those it touched.
+[ end criteria ]
+[ end question ]
+{% endif %}

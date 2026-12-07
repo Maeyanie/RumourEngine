@@ -96,12 +96,14 @@ namespace RumourEngine::Settings {
         std::atomic<double>    g_promoteNotability = 0.8;
         std::atomic<double>    g_promoteMinReach = 0.25;
         std::atomic<double>    g_promoteLasting = 0.35;
+        std::atomic<double>    g_promoteLocalLasting = 0.3;
         std::atomic<bool>      g_questsEnabled = true;
         std::atomic<double>    g_questsHeard = 0.5;
         std::atomic<double>    g_questsNotability = 0.7;
         std::atomic<bool>      g_questsOldNews = false;
         std::atomic<double>    g_questsOldNewsFar = 0.5;
         std::atomic<int>       g_questsOldNewsMax = 5;
+        std::atomic<int>       g_questsOldNewsLocalMax = 10;
     }
 
     void Refresh() {
@@ -164,12 +166,14 @@ namespace RumourEngine::Settings {
         g_promoteNotability = std::clamp(ReadDouble("promote.notability", 0.8), 0.0, 1.0);
         g_promoteMinReach = std::clamp(ReadDouble("promote.min_reach", 0.25), 0.0, 1.0);
         g_promoteLasting = std::clamp(ReadDouble("promote.lasting", 0.35), 0.0, 1.0);
+        g_promoteLocalLasting = std::clamp(ReadDouble("promote.local_lasting", 0.3), 0.0, 1.0);
         g_questsEnabled = ReadBool("quests.enabled", true);
         g_questsHeard = std::clamp(ReadDouble("quests.heard", 0.5), 0.0, 1.0);
         g_questsNotability = std::clamp(ReadDouble("quests.notability", 0.7), 0.0, 1.0);
         g_questsOldNews = ReadBool("quests.old_news", false);
         g_questsOldNewsFar = std::clamp(ReadDouble("quests.old_news_far", 0.5), 0.0, 1.0);
         g_questsOldNewsMax = std::clamp(ReadInt("quests.old_news_max", 5), 0, 50);
+        g_questsOldNewsLocalMax = std::clamp(ReadInt("quests.old_news_local_max", 10), 0, 50);
     }
 
     bool      Enabled() { return g_enabled; }
@@ -230,10 +234,12 @@ namespace RumourEngine::Settings {
     double    PromoteNotability() { return g_promoteNotability; }
     double    PromoteMinReach() { return g_promoteMinReach; }
     double    PromoteLasting() { return g_promoteLasting; }
+    double    PromoteLocalLasting() { return g_promoteLocalLasting; }
     bool      QuestsEnabled() { return g_questsEnabled; }
     double    QuestsHeard() { return g_questsHeard; }
     double    QuestsNotability() { return g_questsNotability; }
     bool      QuestsOldNews() { return g_questsOldNews; }
     double    QuestsOldNewsFar() { return g_questsOldNewsFar; }
     int       QuestsOldNewsMax() { return g_questsOldNewsMax; }
+    int       QuestsOldNewsLocalMax() { return g_questsOldNewsLocalMax; }
 }

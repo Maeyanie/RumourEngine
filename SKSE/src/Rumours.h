@@ -69,6 +69,8 @@ namespace RumourEngine::Rumours {
         double                             lasting = -1.0;   // the decision model's answer, once asked; <0 before
         std::string                        promotedText;     // the entry, once its settled account is written
         std::int32_t                       knowledgeId = 0;  // SkyrimNet's world-knowledge entry, once made
+        bool                               keptLocal = false;  // kept for the towns where it was famous only
+        double                             lastingHere = -1.0; // the decision model's on those towns; <0 if not asked
     };
 
     /** A hop the simulation decided on: the rumour reaches `mill` from `parent` at `arrives`. */
@@ -231,13 +233,23 @@ namespace RumourEngine::Rumours {
         std::vector<std::string> holds;  // the holds it reached, by display name
         std::size_t              allHolds = 0;
         bool                     oldNews = false;  // topic "old_news": already settled, and when it happened isn't known
+        std::vector<std::string> places;  // the towns where it was famous, by name (FamousMills)
+        bool                     local = false;  // kept for those towns only
     };
 
     /** The candidates still to be decided, and the promoted rumours with no world-knowledge entry yet. */
     std::vector<Promotion> PromotionsToMake();
 
-    /** The decision on a candidate: kept, or simply retired. */
-    void Decide(std::int32_t id, double lasting, bool keep);
+    /** The decision on a candidate: kept (for everyone who heard it, or with `local` only in the
+     *  towns where it was famous), or simply retired. `lasting` is the answer on all of Skyrim,
+     *  `here` on the towns where it was famous (<0 if not asked), kept so promote.local_lasting
+     *  can be moved later (Rejudge). */
+    void Decide(std::int32_t id, double lasting, double here, bool keep, bool local = false);
+
+    /** promote.local_lasting is now `bar` (it may have moved): keep for their towns those turned down
+     *  whose answer on them reaches it, and stop keeping those kept locally that no longer do.
+     *  Returns the world-knowledge entries to remove. Any thread. */
+    std::vector<std::int32_t> Rejudge(double bar, std::size_t& kept, std::size_t& dropped);
 
     /** Store the entry's text, once written. */
     void SetPromotionText(std::int32_t id, const std::string& text);

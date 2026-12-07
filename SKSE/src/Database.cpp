@@ -9,7 +9,7 @@ namespace RumourEngine::Database {
         std::mutex g_lock;
         sqlite3*   g_db = nullptr;
 
-        constexpr int kSchemaVersion = 13;
+        constexpr int kSchemaVersion = 14;
 
         // Tables from ADR-001 ("Persistence"). Later stages fill them; the
         // skeleton only creates them so the timeline handling has something to
@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS rumours (
     promoted_time REAL,                  -- when it retired worth keeping as world knowledge
     promoted_text TEXT,                  -- the entry, once the settled account is written
     lasting      REAL,                   -- the decision model's: will people still talk of it in a year
+    kept_local   INTEGER NOT NULL DEFAULT 0,  -- kept for the towns where it was famous, not all who heard it
+    lasting_here REAL,                   -- and the decision model's on those towns, when it was asked
     game_time    REAL NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS rumours_by_key ON rumours(source, key) WHERE key IS NOT NULL;
@@ -243,6 +245,9 @@ CREATE TABLE IF NOT EXISTS quest_endings (
         }
         // Schema 12 kept no one who was named in a rumour without having been there.
         if (!HasColumn("rumour_subjects", "absent")) Exec("ALTER TABLE rumour_subjects ADD COLUMN absent INTEGER NOT NULL DEFAULT 0;");
+        // Schema 13 kept world knowledge for everyone who had heard it, never only where it was famous.
+        if (!HasColumn("rumours", "kept_local")) Exec("ALTER TABLE rumours ADD COLUMN kept_local INTEGER NOT NULL DEFAULT 0;");
+        if (!HasColumn("rumours", "lasting_here")) Exec("ALTER TABLE rumours ADD COLUMN lasting_here REAL;");
         Exec(fmt::format("INSERT INTO meta(key, value) VALUES('schema_version', '{}') "
                          "ON CONFLICT(key) DO UPDATE SET value = excluded.value;", kSchemaVersion).c_str());
         logger::info("Database: opened {}", path.string());
@@ -302,8 +307,8 @@ CREATE TABLE IF NOT EXISTS quest_endings (
         sqlite3_finalize(st);
         st = nullptr;
         if (sqlite3_prepare_v2(g_db,
-                               "UPDATE rumours SET promoted_time = NULL, promoted_text = NULL, promotion_id = NULL, lasting = NULL "
-                               "WHERE promoted_time > ?;",
+                               "UPDATE rumours SET promoted_time = NULL, promoted_text = NULL, promotion_id = NULL, lasting = NULL, "
+                               "kept_local = 0, lasting_here = NULL WHERE promoted_time > ?;",
                                -1, &st, nullptr) == SQLITE_OK) {
             sqlite3_bind_double(st, 1, gameDays);
             sqlite3_step(st);

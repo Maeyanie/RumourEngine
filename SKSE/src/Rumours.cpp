@@ -94,6 +94,9 @@ namespace RumourEngine::Rumours {
         // Retired, and kept as world knowledge or about to be: what get_rumourengine_heard needs to
         // say who had heard them.
         std::map<std::int32_t, Rumour>                g_promoted;
+        // Retired and turned down, but with an answer on the towns where it was famous: kept for them
+        // if promote.local_lasting comes down to it. `promoted` holds the day it retired.
+        std::map<std::int32_t, Rumour>                g_judged;
         std::vector<std::int32_t>                     g_withdrawn;  // entries of promoted rumours that are news again
         std::uint64_t                                 g_promotedVersion = 0;
         std::unordered_map<RE::FormID, std::pair<std::uint64_t, std::string>> g_heardPromoted;  // by actor
@@ -540,6 +543,7 @@ namespace RumourEngine::Rumours {
         Rumour* FindAny(std::int32_t id) {
             if (auto it = g_rumours.find(id); it != g_rumours.end()) return &it->second;
             if (auto it = g_promoted.find(id); it != g_promoted.end()) return &it->second;
+            if (auto it = g_judged.find(id); it != g_judged.end()) return &it->second;
             return nullptr;
         }
 
@@ -569,6 +573,25 @@ namespace RumourEngine::Rumours {
             return out;
         }
 
+        /** Where it was famous by `day`: the town mills where it stayed near its full strength (its
+         *  own town and that town's groups, which hops reach at 0.9 a step), not those a hop carried
+         *  it to weaker (another place, at 0.6 + 0.3 x notability). A faction's mill isn't a place. */
+        constexpr double kFamous = 0.85;
+        std::vector<std::string> FamousMills(const Rumour& r, const Mills::MillSet* set, double day) {
+            std::vector<std::string> out;
+            if (!set) return out;
+            double peak = 0.0;
+            for (const auto& [m, p] : r.mills) {
+                if (p.arrived <= day) peak = std::max(peak, p.notability);
+            }
+            for (const auto& [m, p] : r.mills) {
+                if (p.arrived > day || p.notability < kFamous * peak - 1e-9) continue;
+                const auto* mill = set->Find(m);
+                if (mill && mill->kind != Mills::Kind::Institution) out.push_back(m);
+            }
+            return out;
+        }
+
         /** Worth asking about keeping as world knowledge, now it retires (ADR-001, "Lifecycle"):
          *  talk a fair share of people came to hear. Promote.cpp asks whether it will last. */
         bool WorthPromoting(const Rumour& r, bool byRequest, const Mills::MillSet* set, double day) {
@@ -576,6 +599,8 @@ namespace RumourEngine::Rumours {
             if (r.promote == "always") return true;
             // Its caller took it back: not something people go on knowing.
             if (byRequest) return false;
+            // Old news is asked whatever its reach: a quest's local old news never leaves its town.
+            if (std::find(r.topics.begin(), r.topics.end(), "old_news") != r.topics.end()) return true;
             return ShareReached(r, set, day) >= Settings::PromoteMinReach();
         }
 
@@ -667,6 +692,7 @@ namespace RumourEngine::Rumours {
         std::lock_guard lk(g_lock);
         g_loaded = false;
         g_promoted.clear();
+        g_judged.clear();
         g_withdrawn.clear();
         g_heardPromoted.clear();
         ++g_promotedVersion;
@@ -702,6 +728,7 @@ namespace RumourEngine::Rumours {
         g_heardForms.clear();
         g_aired.clear();
         g_promoted.clear();
+        g_judged.clear();
         g_withdrawn.clear();
         g_heardPromoted.clear();
         ++g_promotedVersion;
@@ -742,10 +769,50 @@ namespace RumourEngine::Rumours {
                                  kept, old.size());
                 }
             }
+            // Once, at the first load that can keep news locally: what was asked about all of Skyrim and
+            // turned down, but was famous in a few towns, is asked again, now with the town question too.
+            if (Settings::PromoteEnabled() && Settings::PromoteLocalLasting() < 1.0 && set) {
+                Stmt seen(db, "SELECT 1 FROM meta WHERE key = 'local_backfill';");
+                if (!seen.Row()) {
+                    std::map<std::int32_t, Rumour> old;
+                    Stmt q(db, "SELECT id, retired_time FROM rumours WHERE retired_time IS NOT NULL AND promoted_time IS NULL AND "
+                               "lasting IS NOT NULL AND promote != 'never';");
+                    while (q.Row()) {
+                        Rumour x;
+                        x.id = static_cast<std::int32_t>(q.I(0));
+                        x.promoted = q.D(1);  // FamousMills looks at it as it was when it retired
+                        old.emplace(x.id, std::move(x));
+                    }
+                    Stmt qm(db, "SELECT rumour_id, mill, COALESCE(arrived, game_time), notability FROM rumour_mills;");
+                    while (qm.Row()) {
+                        auto it = old.find(static_cast<std::int32_t>(qm.I(0)));
+                        if (it == old.end()) continue;
+                        Presence p;
+                        p.arrived = qm.D(2);
+                        p.notability = qm.D(3);
+                        it->second.mills[qm.S(1)] = p;
+                    }
+                    int again = 0;
+                    for (const auto& [id, x] : old) {
+                        std::set<std::string> towns;
+                        for (const auto& m : FamousMills(x, set.get(), x.promoted)) {
+                            const auto* mill = set->Find(m);
+                            towns.insert(mill && !mill->placeName.empty() ? mill->placeName : m);
+                        }
+                        if (towns.empty() || towns.size() > 4) continue;  // Promote.cpp kMostPlaces
+                        Stmt(db, "UPDATE rumours SET promoted_time = retired_time, lasting = NULL WHERE id = ?;").Bind(1, id).Run();
+                        ++again;
+                    }
+                    Stmt(db, "INSERT OR REPLACE INTO meta(key, value) VALUES('local_backfill', ?);").Bind(1, std::to_string(again)).Run();
+                    logger::info("Rumours: {} of {} rumours not kept for all of Skyrim were famous in a few towns, and are asked again "
+                                 "whether those towns will remember them",
+                                 again, old.size());
+                }
+            }
 
             Stmt r(db, "SELECT id, source, key, origin, text, topics, notability, scope, retell, fresh_days, promote, game_time, given, "
-                       "secrecy, known_better_by, retell_origin, retired_time, promoted_time, promoted_text, promotion_id, lasting "
-                       "FROM rumours WHERE retired_time IS NULL OR promoted_time IS NOT NULL;");
+                       "secrecy, known_better_by, retell_origin, retired_time, promoted_time, promoted_text, promotion_id, lasting, kept_local, "
+                       "lasting_here FROM rumours WHERE retired_time IS NULL OR promoted_time IS NOT NULL OR lasting_here IS NOT NULL;");
             while (r.Row()) {
                 Rumour x;
                 x.id = static_cast<std::int32_t>(r.I(0));
@@ -781,11 +848,21 @@ namespace RumourEngine::Rumours {
                     }
                 }
                 x.retellOrigin = r.I(15) != 0;
+                if (!r.IsNull(16) && r.IsNull(17)) {
+                    // Turned down, with an answer on its towns.
+                    x.promoted = r.D(16);
+                    x.lasting = r.IsNull(20) ? -1.0 : r.D(20);
+                    x.lastingHere = r.D(22);
+                    g_judged.emplace(x.id, std::move(x));
+                    continue;
+                }
                 if (!r.IsNull(16)) {
                     x.promoted = r.D(17);
                     x.promotedText = r.S(18);
                     x.knowledgeId = r.IsNull(19) ? 0 : static_cast<std::int32_t>(r.I(19));
                     x.lasting = r.IsNull(20) ? -1.0 : r.D(20);
+                    x.keptLocal = r.I(21) != 0;
+                    x.lastingHere = r.IsNull(22) ? -1.0 : r.D(22);
                     g_promoted.emplace(x.id, std::move(x));
                     continue;
                 }
@@ -1213,8 +1290,8 @@ namespace RumourEngine::Rumours {
             if (id) {
                 Stmt st(db, "UPDATE rumours SET origin = ?, text = ?, topics = ?, notability = ?, scope = ?, retell = ?, "
                             "fresh_days = ?, promote = ?, given = ?, secrecy = ?, known_better_by = ?, retell_origin = ?, "
-                            "retired_time = NULL, promoted_time = NULL, promoted_text = NULL, promotion_id = NULL, lasting = NULL "
-                            "WHERE id = ?;");
+                            "retired_time = NULL, promoted_time = NULL, promoted_text = NULL, promotion_id = NULL, lasting = NULL, "
+                            "kept_local = 0, lasting_here = NULL WHERE id = ?;");
                 st.Bind(1, out.origin.dump()).Bind(2, out.text).Bind(3, nlohmann::json(out.topics).dump())
                     .Bind(4, out.notability).Bind(5, std::string(ScopeName(out.scope))).Bind(6, out.retell ? 1 : 0);
                 if (out.freshDays) st.Bind(7, *out.freshDays);
@@ -1260,6 +1337,7 @@ namespace RumourEngine::Rumours {
                 ++g_promotedVersion;
                 logger::info("Rumour #{} is news again, so its world knowledge is taken out", id);
             }
+            g_judged.erase(id);
         }
         for (const auto& k : heardBy) {
             g_heard.insert({ id, k });
@@ -1957,6 +2035,13 @@ namespace RumourEngine::Rumours {
             p.created = r.created;
             p.allHolds = allHolds;
             p.oldNews = std::find(r.topics.begin(), r.topics.end(), "old_news") != r.topics.end();
+            p.local = r.keptLocal;
+            const auto famous = FamousMills(r, set.get(), r.promoted);
+            for (const auto& m : famous) {
+                const auto* mill = set->Find(m);
+                const auto  name = mill && !mill->placeName.empty() ? mill->placeName : m;
+                if (std::find(p.places.begin(), p.places.end(), name) == p.places.end()) p.places.push_back(name);
+            }
             for (auto h : HoldsReached(r, set.get(), r.promoted)) {
                 if (auto n = set->holdNames.find(h); n != set->holdNames.end() && !n->second.empty()) p.holds.push_back(n->second);
             }
@@ -1965,6 +2050,8 @@ namespace RumourEngine::Rumours {
                 // the furthest travelled first.
                 std::vector<std::tuple<int, std::string, const std::string*>> found;
                 for (const auto& [m, v] : r.versions) {
+                    // Kept locally, the account is written from how its towns told it.
+                    if (r.keptLocal && std::find(famous.begin(), famous.end(), m) == famous.end()) continue;
                     auto pr = r.mills.find(m);
                     found.emplace_back(pr != r.mills.end() ? pr->second.hops : 0, m, &v.text);
                 }
@@ -1985,23 +2072,80 @@ namespace RumourEngine::Rumours {
         return out;
     }
 
-    void Decide(std::int32_t id, double lasting, bool keep) {
+    void Decide(std::int32_t id, double lasting, double here, bool keep, bool local) {
         std::lock_guard lk(g_lock);
         auto            it = g_promoted.find(id);
         if (it == g_promoted.end()) return;
         Database::With([&](sqlite3* db) {
-            if (keep) {
-                Stmt(db, "UPDATE rumours SET lasting = ? WHERE id = ?;").Bind(1, lasting).Bind(2, id).Run();
-            } else {
-                Stmt(db, "UPDATE rumours SET lasting = ?, promoted_time = NULL WHERE id = ?;").Bind(1, lasting).Bind(2, id).Run();
-            }
+            Stmt st(db, keep ? "UPDATE rumours SET lasting = ?, lasting_here = ?, kept_local = ? WHERE id = ?;"
+                             : "UPDATE rumours SET lasting = ?, lasting_here = ?, kept_local = ?, promoted_time = NULL WHERE id = ?;");
+            st.Bind(1, lasting);
+            if (here >= 0.0) st.Bind(2, here);
+            else st.Null(2);
+            st.Bind(3, local ? 1 : 0).Bind(4, id).Run();
         });
-        if (keep) {
-            it->second.lasting = lasting;
-        } else {
+        it->second.lasting = lasting;
+        it->second.lastingHere = here;
+        it->second.keptLocal = keep && local;
+        ++g_promotedVersion;
+        if (!keep) {
+            // With an answer on its towns it's kept by, should the bar come down to it.
+            if (here >= 0.0) {
+                Rumour x = std::move(it->second);
+                x.promotedText.clear();
+                g_judged[id] = std::move(x);  // `promoted` still holds the day it retired
+            }
             g_promoted.erase(it);
-            ++g_promotedVersion;
         }
+    }
+
+    std::vector<std::int32_t> Rejudge(double bar, std::size_t& kept, std::size_t& dropped) {
+        std::vector<std::int32_t> withdrawn;
+        kept = dropped = 0;
+        std::lock_guard lk(g_lock);
+        if (!g_loaded) return withdrawn;
+        const bool                off = bar >= 1.0;
+        std::vector<std::int32_t> up, down;
+        for (const auto& [id, r] : g_judged) {
+            if (!off && r.lastingHere >= bar - 1e-6) up.push_back(id);
+        }
+        for (const auto& [id, r] : g_promoted) {
+            if (r.keptLocal && (off || r.lastingHere < bar - 1e-6)) down.push_back(id);
+        }
+        if (up.empty() && down.empty()) return withdrawn;
+        Database::With([&](sqlite3* db) {
+            Stmt(db, "BEGIN;").Run();
+            for (auto id : up) {
+                Stmt(db, "UPDATE rumours SET promoted_time = retired_time, kept_local = 1, promoted_text = NULL, promotion_id = NULL "
+                         "WHERE id = ?;").Bind(1, id).Run();
+            }
+            for (auto id : down) {
+                Stmt(db, "UPDATE rumours SET promoted_time = NULL, kept_local = 0, promoted_text = NULL, promotion_id = NULL "
+                         "WHERE id = ?;").Bind(1, id).Run();
+            }
+            Stmt(db, "COMMIT;").Run();
+        });
+        for (auto id : up) {
+            auto  node = g_judged.extract(id);
+            auto& r = node.mapped();
+            r.keptLocal = true;
+            r.promotedText.clear();
+            r.knowledgeId = 0;
+            g_promoted.insert(std::move(node));  // its account is written for its towns, then its entry made
+            ++kept;
+        }
+        for (auto id : down) {
+            auto  node = g_promoted.extract(id);
+            auto& r = node.mapped();
+            if (r.knowledgeId) withdrawn.push_back(r.knowledgeId);
+            r.keptLocal = false;
+            r.promotedText.clear();
+            r.knowledgeId = 0;
+            g_judged.insert(std::move(node));
+            ++dropped;
+        }
+        ++g_promotedVersion;
+        return withdrawn;
     }
 
     void SetPromotionText(std::int32_t id, const std::string& text) {
@@ -2048,6 +2192,29 @@ namespace RumourEngine::Rumours {
         return std::exchange(g_withdrawn, {});
     }
 
+    namespace {
+        /** A kept rumour this person knows as old news: they heard it, and if it was kept locally they
+         *  live in one of the towns where it was famous. Call with g_lock held. */
+        bool HeardKept(const Rumour& r, const std::string& key, const Listener& who, const std::vector<std::string>& mills,
+                       const Mills::MillSet* set, double now) {
+            std::vector<std::string> famous;
+            if (r.keptLocal) {
+                famous = FamousMills(r, set, r.promoted);
+                const bool there = std::any_of(mills.begin(), mills.end(), [&](const std::string& m) {
+                    return std::find(famous.begin(), famous.end(), m) != famous.end();
+                });
+                if (!there) return false;
+            }
+            if (g_heard.contains({ r.id, key }) || CertainlyHeard(r.id, who)) return true;
+            for (const auto& m : mills) {
+                if (r.keptLocal && std::find(famous.begin(), famous.end(), m) == famous.end()) continue;
+                auto p = r.mills.find(m);
+                if (p != r.mills.end() && p->second.arrived <= now && HeardIn(r, m, p->second, who, set, now)) return true;
+            }
+            return false;
+        }
+    }
+
     std::string HeardPromoted(RE::FormID formId) {
         if (!formId) return "";
         const std::uint64_t outside = Mills::PlacementsVersion() * 0x9E3779B97F4A7C15ull ^ Gossip::Version();
@@ -2068,12 +2235,7 @@ namespace RumourEngine::Rumours {
         std::string     out;
         for (const auto& [id, r] : g_promoted) {
             if (!r.knowledgeId) continue;
-            bool heard = g_heard.contains({ id, key }) || CertainlyHeard(id, who);
-            for (std::size_t i = 0; !heard && i < mills.size(); ++i) {
-                auto p = r.mills.find(mills[i]);
-                heard = p != r.mills.end() && p->second.arrived <= now && HeardIn(r, mills[i], p->second, who, set.get(), now);
-            }
-            if (heard) out += (out.empty() ? "|" : "") + std::to_string(id) + "|";
+            if (HeardKept(r, key, who, mills, set.get(), now)) out += (out.empty() ? "|" : "") + std::to_string(id) + "|";
         }
         g_heardPromoted[formId] = { g_promotedVersion ^ outside, out };
         return out;
@@ -2089,14 +2251,8 @@ namespace RumourEngine::Rumours {
         std::lock_guard lk(g_lock);
         const double    now = Now();
         for (const auto& [id, r] : g_promoted) {
-            if (r.promotedText.empty()) continue;
             // Heard as HeardPromoted has it, so it's what their world knowledge holds.
-            bool heard = g_heard.contains({ id, key }) || CertainlyHeard(id, who);
-            for (std::size_t i = 0; !heard && i < mills.size(); ++i) {
-                auto p = r.mills.find(mills[i]);
-                heard = p != r.mills.end() && p->second.arrived <= now && HeardIn(r, mills[i], p->second, who, set.get(), now);
-            }
-            if (!heard) continue;
+            if (r.promotedText.empty() || !HeardKept(r, key, who, mills, set.get(), now)) continue;
             Old o;
             o.id = id;
             o.text = r.promotedText;

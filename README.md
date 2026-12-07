@@ -43,7 +43,8 @@ garbled version, and passes it on to the player.
 - **Going stale.** Talk fades after a few days, longer the more notable it
   is. The biggest news, the kind people still bring up a year later, is kept
   as SkyrimNet world knowledge for those it reached: a war breaking out, a
-  Jarl murdered, a dragon slain at a city's gates.
+  Jarl murdered, a dragon slain at a city's gates. What only a town would
+  remember, a fire or a feud, is kept for that town's people.
 - **Old talk.** Once everyone nearby has told what they had, gossips now and
   then talk over that old news instead, as something everyone already knows.
 - **Followers and moves.** The party belongs to no mill while it travels. A

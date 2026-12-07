@@ -17,19 +17,22 @@ like Bound Until Death is known for the death, not for who did it.
 Context: questName ("Waking Nightmare (a Daedric quest)"), questJournal (the
 player's own journal of it, first person: how it began, "...", how it ended),
 questPlayer ("<their name>, a Breton man"), questPlace ("Nightcaller Temple, in the
-Pale"; empty for old news), questOld (true for old news).
+Pale"; for old news empty, or the town its journal names for local old news), questOld
+(true for old news). Local old news: a quest word got out of but not to other holds, told as
+what the people of the town its journal names know, and kept for them if promotion's local
+question says they'll remember it.
 ============================================================================ #}
 {% if questJournal and questJournal != "" %}
 [ system ]
 {% if questOld %}
-You turn one of the player's deeds, finished some time ago, into what ordinary people across Skyrim know of it by now: old news that everyone has heard.
+You turn one of the player's deeds, finished some time ago, into what ordinary people {% if questPlace and questPlace != "" %}in {{ questPlace }}{% else %}across Skyrim{% endif %} know of it by now: old news that everyone there has heard.
 
 {{ render_template("submodules\\system_head\\0010_setting") }}
 
 You are given the player, the quest, and the player's own journal of it, in the first person: how it began and how it ended.
 
-Write what is common knowledge about it across Skyrim: third person, one to three plain sentences. What happened, and what came of it.
-- Only what people everywhere would know: the outcome, and what anyone could see or hear of it. Leave out how it was done, private conversations, rewards, and anything only those involved could know.
+Write what is common knowledge about it {% if questPlace and questPlace != "" %}in {{ questPlace }}{% else %}across Skyrim{% endif %}: third person, one to three plain sentences. What happened, and what came of it.
+- Only what people there would know: the outcome, and what anyone could see or hear of it. Leave out how it was done, private conversations, rewards, and anything only those involved could know.
 - The player is the "I" of the journal. Name them (by their name or by what they are, such as "a Breton woman", not both) only for what they did openly and are known for: the Dragonborn, the Arch-Mage, the one who led an army. What was done in secret, a killing, a theft, a plot, is known only by what came of it: someone died, something went missing. Who did it is not known.
 - Keep it true to the journal. Don't add deaths, magic, dragons, outcomes or reasons that aren't there.
 - No dates and no "recently" or "last month": nobody knows when it happened.
@@ -59,6 +62,8 @@ The player: {{ questPlayer }}
 The quest: {{ questName }}
 {% if not questOld %}
 Where it ended: {{ questPlace }}
+{% else if questPlace and questPlace != "" %}
+Where people talk of it: {{ questPlace }}
 {% endif %}
 
 Their journal:

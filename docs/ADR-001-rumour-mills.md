@@ -745,6 +745,35 @@ makes them rumours. *Built 2026-11-21, the user's idea before 1.0.*
   - **The user, on seeing it:** as world knowledge alone it's what a
     knowledge pack does, and one already does it. What makes it RumourEngine
     is people talking about it: see Old talk, under Delivery.
+  - **Local old news** (2026-12-07). Quests are the biggest events most
+    saves have, so those that word got out of (`heard` at `quests.heard`,
+    0.5) but not to other holds become local old news, up to
+    `quests.old_news_local_max` (10), the most heard first. Their scores were
+    kept when they were passed over, so no new questions are asked. Where:
+    the last town name in the journal, whole words, the longest where names
+    overlap; else the home town of the last unique person it names
+    (journals often name "Jarl Balgruuf" or "Farengar" and not Whiterun). On
+    the user's save, 4 of the 9 named a town (Rise in the East, Windhelm;
+    Take Up Arms, Whiterun; two Sanguine quests, Whiterun), and the people
+    fallback should add Bleak Falls Barrow and Proving Honor. Unbound names
+    Helgen, which has no mill now. The account is `rumour_quest` with
+    `questOld` and the town; the rumour is `local` scope in that town's
+    mills, stale, topic `old_news` (asked whatever its reach), `promote`
+    auto, so promotion's town question decides whether it's kept. States
+    `old_local_telling` and `old_local`; a quest whose journal names no town
+    is logged once a load. In play (2026-12-07): seven told (Rise in the
+    East in Windhelm; Take Up Arms, Proving Honor, Bleak Falls Barrow by
+    Farengar, and three mod quests in Whiterun); Unbound and Delayed Burial
+    named no town. Windhelm kept Rise in the East at 0.54; at 0.3 Whiterun
+    kept Proving Honor (0.33). The rest read 0.16 to 0.28.
+  - **Judged afresh when picked** (2026-12-07). Every quest asked and not
+    yet told waits with its answers (`old_judged` or `old_passed`, the same
+    thing now), and which it is, news across Skyrim (`far` at
+    `quests.old_news_far`), local news (`heard` at `quests.heard`) or
+    neither, is decided each time old news is picked. So moving either
+    setting takes effect for them without asking again or restoring a save:
+    lowering `quests.old_news_far` to 0.45 would tell Unbound across Skyrim.
+    What has been told stays told.
 
 ### Writing: seeding and retelling
 
@@ -1169,9 +1198,9 @@ events everyone knows.
 - **More to choose from:** `promote.lasting` went from 0.4 to 0.35 the same
   day. Read again with the player's setting, Jev put a murdered Jarl at 0.39,
   which 0.4 would have lost; 0.35 keeps every yardstick and none of the
-  war's marches (0.33 at most). Still to try if it's too little: local
-  promoted knowledge (a rumour that stayed in one hold), which promotion
-  doesn't keep now (`promote.min_reach`).
+  war's marches (0.33 at most). The next day, local promotion (Lifecycle,
+  Kept where it was famous) and local old news of quests added what a town
+  remembers, for its own people's old talk.
 - The tally adds up, over its ten minutes, how often old talk's chance came
   up and what kept it from being told each time: who in the room still had
   which rumour to tell and how far off, or that the gossips had heard no old
@@ -1235,6 +1264,78 @@ events everyone knows.
     slain, with a few letters besides. The setting's description gives each
     model's value. A five-level score was tried before the noul and bunched
     everything between 1.4 and 2.8.
+  - **Kept where it was famous** (local promotion, built 2026-12-07, the
+    user's idea). With two old items, old talk had nothing to vary; and a town
+    remembers its own landmarks, a fire or a dragon at the gates, that the rest
+    of Skyrim forgets. The user's rule: the world knowledge and the talk only
+    where it was famous enough to be remembered.
+    - **Candidates were never the block.** By arrival most rumours reach well
+      over `promote.min_reach` (Arcadia's evening, 65% of the people), since
+      hops carry them far as they weaken. What turned them down was the
+      question, which asks about all of Skyrim.
+    - **Where it was famous:** the town mills where it stayed at 0.85 of its
+      peak strength or more (`FamousMills`): its own town and that town's
+      groups, which hops reach at 0.9 a step, and not another place, reached at
+      0.6 + 0.3 × notability. On the save: the mammoth-heart sale, Whiterun
+      only; the Companions' induction, Whiterun; Potema, Solitude. A faction's
+      mill isn't a place (the user: by town, not faction): asked locally,
+      letters between factions read up to 0.50, only because their "place" was
+      a faction.
+    - **One call, two questions.** When it was famous in four towns or fewer,
+      the lasting call also asks `lasting_here`: will people in those towns
+      remember it a year from now, "the way a town remembers a murder, a fire,
+      a feud or a fall from grace". `lasting` keeps it for everyone who heard
+      it as before; failing that, `lasting_here` at `promote.local_lasting`
+      (0.3) keeps it for those towns (`rumours.kept_local`, schema 14), and
+      only people living there have the entry ("Old news from …, talked about
+      in Falkreath:") or bring it up as old talk. Its settled account is
+      written from those towns' tellings.
+    - **Calibrated** on made-up local events, with the player's setting: a
+      dragon killing four guards at Falkreath 0.67 (asked about all of
+      Skyrim, 0.29 to 0.36, on the bar), the Riverwood mill burned 0.60 to
+      0.64 (Skyrim 0.12), a poisoned well in Riften 0.50, a killing that starts
+      a feud 0.49, Ysolda taking the Jarl as a client 0.35 to 0.39, a Solitude
+      ship lost with all hands 0.35, Nazeem jailed 0.23 (the telling doesn't
+      say why it matters, which no threshold fixes), a kiss, a sale, prices
+      0.08 to 0.18. The user chose 0.4 as the safe default at first, with 0.3
+      in the description for more. On the save's own talk the best a town
+      read was 0.33, so 0.4 kept none of it: the save's talk is nights, sales
+      and fights. `tools/lasting_panel.py --local` reads it again.
+    - **0.3 is the default** (the user, 2026-12-07, after seeing it in play):
+      on the save, 0.35 adds just two (Vilkas in the Pale 0.38, the
+      Dawnstar watchtower 0.36) and the town's own history sits between 0.30
+      and 0.34. With the slider taking effect at once, defaulting to the
+      chattier side costs little; 0.35 or 0.4 is there for quieter news.
+    - **Once, the rumours already turned down** (meta `local_backfill`): at
+      the first load with this, every retired rumour that was asked about
+      all of Skyrim and not kept, and was famous in one to four towns, is a
+      candidate again (`promoted_time` back to its retirement, `lasting`
+      cleared), so promotion asks both questions of it, two at a time. On
+      the user's save that's most of about 130.
+    - **The slider works after the fact.** Both answers are kept
+      (`lasting`, and `lasting_here`, schema 14), and a rumour turned down
+      that has an answer on its towns stays in memory. When
+      `promote.local_lasting` moves, in game or in the main menu (checked
+      once after each load and whenever it changes), `Rejudge` keeps for
+      their towns those whose answer now reaches it, writing their accounts
+      and entries, and takes back the local entries that no longer do. No
+      question is asked again. The user, on a console command to rerun the
+      recheck instead: someone is bound to forget, or change their mind.
+    - **In play (2026-12-07).** The recheck asked 49 of 83 turned-down
+      rumours again. At 0.4 it kept four locally, none of them Whiterun's:
+      the Hjaalmarch necromancers in Morthal's country (0.64), Rise in the
+      East in Windhelm (0.54, a quest's local old news), the slain courier in
+      Markarth, the Embassy and Windhelm (0.47), Tolfdir's mages in Solitude
+      and Winterhold (0.40); and Ulfric's cry over the ambush across three
+      holds (0.35 on all of Skyrim). Whiterun's best was 0.33 (Proving Honor,
+      the Jarl and Ysolda), so the Bannered Mare's old talk had only the war
+      and Helgen, both talked over within five minutes and then on their
+      48 hours. Lowered to 0.3 in game: "16 more rumour(s) are kept for their
+      towns", all sixteen accounts and entries written in 34 seconds, and
+      Hulda talked over one of them (the Companions' wolf hunt, #20) four
+      seconds after the re-judge, Jon another (Vilkas in the Pale) half a
+      minute later. One settled account put Danica Pure-Spring in Dawnstar;
+      the writer's slip, not the mechanism's.
   - **Without a decision provider,** notability decides: `promote.notability`
     (0.8), the user's choice, so some regular rumours are kept.
   - **`promote`** in a request: `always` keeps it without asking, `never`

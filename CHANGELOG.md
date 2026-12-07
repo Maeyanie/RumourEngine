@@ -53,6 +53,26 @@
   has something fresher. "Chance of old talk, a
   minute" (`starter.old_talk_chance`, 0.1) and "Game hours before old news
   comes up again" (`starter.old_talk_hours`, 48) are under Gossip.
+- **What a town remembers.** News that isn't remembered across Skyrim can
+  now be kept for the towns where it was famous, if their people will still
+  bring it up a year from now: a dragon at Falkreath's gates, a mill burned
+  down, a killing that starts a feud. Only the people there know it as world
+  knowledge or talk it over as old talk ("talked about in Falkreath").
+  "How lasting it must be where it was famous" (`promote.local_lasting`)
+  is 0.3, which keeps a town's own scandals and doings as well as its
+  landmarks; turn it up to 0.35 or 0.4 for quieter news. It goes by
+  town, not faction. Once, at the first load, the talk already turned down
+  for all of Skyrim is asked the town question too. The answers are kept, so
+  moving the slider later, in game or from the main menu, keeps more or
+  fewer at once without asking again.
+- **Local old news of earlier quests.** With old news on, quests you'd
+  finished before RumourEngine that word got out of, but not to other holds
+  (the Companions' first jobs, Rise in the East), are told as old news in
+  the town their journal names, or the home town of someone it names, and
+  kept for that town if it'll remember them. At most 10
+  (`quests.old_news_local_max`). Moving "How sure that other holds heard"
+  or "How sure that word gets out" later applies to the earlier quests not
+  yet told, without asking about them again.
 - **A little more is kept as world knowledge.** `promote.lasting` is 0.35
   now (was 0.4): read again on Jev, a murdered Jarl came out at 0.39, and
   0.4 would have forgotten it. A slider you've set yourself keeps its value.

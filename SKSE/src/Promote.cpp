@@ -33,6 +33,7 @@ namespace RumourEngine::Promote {
         std::map<std::int32_t, int>               g_makeFailures;
         bool                                      g_noRoute = false;  // SkyrimNet has no decision provider
         unsigned                                  g_generation = 0;
+        double                                    g_localBar = -1.0;  // promote.local_lasting as last applied; <0 after a load
 
         constexpr const char* kMonths[12] = { "Morning Star", "Sun's Dawn", "First Seed", "Rain's Hand", "Second Seed", "Midyear",
                                               "Sun's Height", "Last Seed", "Hearthfire", "Frostfall", "Sun's Dusk", "Evening Star" };
@@ -60,8 +61,22 @@ namespace RumourEngine::Promote {
             return fmt::format("{} of 4E {}", kMonths[m], year);
         }
 
-        /** "across Skyrim", or "in Whiterun Hold and the Reach". */
+        /** "Riverwood", "Whiterun and Riverwood": a list of names. */
+        std::string Joined(const std::vector<std::string>& names) {
+            std::string out;
+            for (std::size_t i = 0; i < names.size(); ++i) out += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+            return out;
+        }
+
+        /** Asked whether its own towns will remember it: where it was famous, but not news everywhere. */
+        constexpr std::size_t kMostPlaces = 4;
+        bool AskLocally(const Rumours::Promotion& p) {
+            return Settings::PromoteLocalLasting() < 1.0 && !p.places.empty() && p.places.size() <= kMostPlaces;
+        }
+
+        /** "across Skyrim", or "in Whiterun Hold and the Reach", or for a rumour kept locally its towns. */
         std::string Where(const Rumours::Promotion& p) {
+            if (p.local) return p.places.empty() ? std::string{} : "in " + Joined(p.places);
             if (p.holds.empty()) return {};
             if (p.allHolds && p.holds.size() + 1 >= p.allHolds) return "across Skyrim";
             if (p.holds.size() >= 4) return "across much of Skyrim";
@@ -138,24 +153,30 @@ namespace RumourEngine::Promote {
         /** Without a decision model: the notability its caller or the harvest gave it decides. */
         void DecideByNotability(const Rumours::Promotion& p, const char* why) {
             const bool keep = p.notability >= Settings::PromoteNotability() - 1e-6;
-            Rumours::Decide(p.id, keep ? 1.0 : 0.0, keep);
+            Rumours::Decide(p.id, keep ? 1.0 : 0.0, -1.0, keep);
             logger::info("Promote: rumour #{} {} as world knowledge ({}, notability {:.2f})", p.id, keep ? "will be kept" : "is not kept",
                          why, p.notability);
         }
 
         void Ask(unsigned gen, const Rumours::Promotion& p) {
-            const json ctx = { { "lasting_text", p.text } };
+            // Both questions in one call: across Skyrim, and, where it was famous in a few towns only,
+            // there. The template asks the second only when it's given where.
+            const bool local = AskLocally(p);
+            const json ctx = { { "lasting_text", p.text }, { "lasting_where", local ? Joined(p.places) : std::string{} } };
             const auto id = p.id;
-            const bool queued = SkyrimNet::SendCustomDecision(kDecision, Text::Dump(ctx), [gen, p](std::string, std::string text, bool ok) {
+            const bool queued = SkyrimNet::SendCustomDecision(kDecision, Text::Dump(ctx), [gen, p, local](std::string, std::string text, bool ok) {
                 // A SkyrimNet worker thread: no RE:: here.
                 const auto j = json::parse(text, nullptr, false);
-                double     yes = -1.0;
+                double     yes = -1.0, here = -1.0;
                 if (ok && j.is_object()) {
                     const auto answers = j.value("answers", json::object());
-                    if (auto a = answers.find("lasting"); a != answers.end() && a->is_object() && a->contains("noul") &&
-                        (*a)["noul"].is_number()) {
-                        yes = (*a)["noul"].get<double>();
-                    }
+                    auto       noul = [&](const char* q) {
+                        auto a = answers.find(q);
+                        return a != answers.end() && a->is_object() && a->contains("noul") && (*a)["noul"].is_number() ? (*a)["noul"].get<double>()
+                                                                                                                      : -1.0;
+                    };
+                    yes = noul("lasting");
+                    if (local) here = noul("lasting_here");
                 }
                 if (yes < 0.0) {
                     const bool noRoute = j.is_object() && j.value("error", "") == "no_decisions_route";
@@ -176,11 +197,15 @@ namespace RumourEngine::Promote {
                     std::lock_guard lk(g_lock);
                     if (gen != g_generation) return;
                 }
-                const bool keep = yes >= Settings::PromoteLasting() - 1e-6;
-                Rumours::Decide(p.id, yes, keep);
+                const bool wide = yes >= Settings::PromoteLasting() - 1e-6;
+                const bool kept = !wide && here >= 0.0 && here >= Settings::PromoteLocalLasting() - 1e-6;
+                Rumours::Decide(p.id, yes, here, wide || kept, kept);
                 Done(gen, p.id);
-                logger::info("Promote: rumour #{} {} as world knowledge (will last {:.2f}): {}", p.id,
-                             keep ? "will be kept" : "is not kept", yes, p.text.substr(0, 100));
+                logger::info("Promote: rumour #{} {} (will last across Skyrim {:.2f}{}): {}", p.id,
+                             wide   ? "will be kept as world knowledge"
+                             : kept ? "will be kept as world knowledge in " + Joined(p.places) + ", where it was famous"
+                                    : std::string("is not kept"),
+                             yes, here >= 0.0 ? fmt::format(", in {} {:.2f}", Joined(p.places), here) : std::string{}, p.text.substr(0, 100));
             });
             if (!queued) {
                 Done(gen, id);
@@ -266,6 +291,7 @@ namespace RumourEngine::Promote {
         g_retryAt.clear();
         g_makeFailures.clear();
         g_noRoute = false;
+        g_localBar = -1.0;
     }
 
     void Pump() {
@@ -285,10 +311,28 @@ namespace RumourEngine::Promote {
 
         unsigned gen;
         bool     noRoute;
+        bool     rejudge = false;
+        const double bar = Settings::PromoteLocalLasting();
         {
             std::lock_guard lk(g_lock);
             gen = g_generation;
             noRoute = g_noRoute;
+            // Once after a load (it may have moved in the main menu), and whenever it moves.
+            if (std::fabs(bar - g_localBar) > 1e-6) {
+                rejudge = true;
+                g_localBar = bar;
+            }
+        }
+        // promote.local_lasting moved: the answers on their towns are kept, so what it now keeps or no
+        // longer keeps is known without asking again.
+        if (rejudge) {
+            std::size_t kept = 0, dropped = 0;
+            const auto  gone = Rumours::Rejudge(bar, kept, dropped);
+            for (auto kid : gone) SkyrimNet::RemoveWorldKnowledge(kid);
+            if (kept || dropped) {
+                logger::info("Promote: at {:.2f} where it was famous, {} more rumour(s) are kept for their towns and {} no longer are", bar, kept,
+                             dropped);
+            }
         }
         for (const auto& p : Rumours::PromotionsToMake()) {
             if (!p.promotedText.empty()) {
@@ -296,7 +340,7 @@ namespace RumourEngine::Promote {
                 continue;
             }
             if (p.lasting < 0.0 && p.promote == "always") {
-                Rumours::Decide(p.id, 1.0, true);  // its caller said so
+                Rumours::Decide(p.id, 1.0, -1.0, true);  // its caller said so
                 continue;
             }
             if (p.lasting < 0.0 && noRoute) {

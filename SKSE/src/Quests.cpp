@@ -98,8 +98,13 @@ namespace RumourEngine::Quests {
         // Old news (quests.old_news): the quests a save had finished before RumourEngine saw them
         // end, the biggest of them told as news everyone across Skyrim knows by now.
         std::map<std::string, std::string> g_oldState;   // where each stands: old_asking, old_judged, old_passed, ...
-        std::map<std::string, Ending>      g_oldJudged;  // news across Skyrim, waiting for room under quests.old_news_max
+        // Asked, and not told yet: what the thresholds make of each is decided when old news is picked,
+        // so moving quests.old_news_far or quests.heard takes effect for these (old_judged, old_passed).
+        std::map<std::string, Ending>      g_oldJudged;
         int                                g_oldTold = 0;
+        // Local old news: word got out (heard), not to other holds; told in the town its journal names.
+        std::set<std::string>              g_oldNoTown;  // of those, the ones whose journal names no town (logged once a load)
+        int                                g_oldLocalTold = 0;
         bool                               g_oldScanned = false;
         bool                               g_oldOffLogged = false;
         std::atomic<bool>                  g_oldQueued = false;
@@ -932,7 +937,7 @@ namespace RumourEngine::Quests {
 
         void Tell(unsigned gen, const Ending& e) {
             json ctx = { { "questName", e.name }, { "questJournal", e.journal }, { "questPlayer", e.player }, { "questPlace", e.place } };
-            if (e.state == "old_telling") ctx["questOld"] = true;
+            if (e.state == "old_telling" || e.state == "old_local_telling") ctx["questOld"] = true;
             const auto key = e.key;
             const bool queued = SkyrimNet::SendCustomPrompt(kPrompt, kVariant, Text::Dump(ctx), [gen, key](std::string text, bool ok) {
                 // A SkyrimNet worker thread: no RE:: here.
@@ -1002,9 +1007,101 @@ namespace RumourEngine::Quests {
             g_oldState.erase(e.key);
         }
 
+        /** The town a quest's journal names, for local old news: the last town name in it (the ending
+         *  comes last), as a whole word, the longest where names overlap; else the home town of the
+         *  last person it names; empty if neither. And that town's mills. */
+        std::string TownIn(const Ending& e, std::vector<std::string>& mills) {
+            mills.clear();
+            const auto set = Mills::Current();
+            if (!set) return {};
+            const std::string text = e.journal;
+            std::string       best;
+            std::size_t       bestAt = 0;
+            auto              wordAt = [&](std::size_t at, std::size_t len) {
+                auto edge = [&](std::size_t i) { return !std::isalnum(static_cast<unsigned char>(text[i])) && text[i] != '\''; };
+                return (at == 0 || edge(at - 1)) && (at + len >= text.size() || edge(at + len));
+            };
+            for (const auto& m : set->mills) {
+                if (m.kind == Mills::Kind::Institution || m.placeName.size() < 4) continue;
+                for (std::size_t at = text.rfind(m.placeName); at != std::string::npos; at = at ? text.rfind(m.placeName, at - 1) : std::string::npos) {
+                    if (!wordAt(at, m.placeName.size())) continue;
+                    if (best.empty() || at > bestAt || (at == bestAt && m.placeName.size() > best.size())) {
+                        best = m.placeName;
+                        bestAt = at;
+                    }
+                    break;
+                }
+            }
+            // Else the home town of someone it names: many journals name the people ("Jarl Balgruuf",
+            // "Farengar") and not the town. Unique people only, by full name, or by a first name no
+            // other unique person shares.
+            if (best.empty()) {
+                std::map<std::string, int> firsts;
+                for (const auto& [k, person] : set->persons) {
+                    if (person.unique && !person.name.empty()) ++firsts[person.name.substr(0, person.name.find(' '))];
+                }
+                for (const auto& [k, person] : set->persons) {
+                    if (!person.unique || person.name.size() < 4 || person.home.empty()) continue;
+                    const auto* home = set->Find(person.home);
+                    if (!home || home->kind == Mills::Kind::Institution || home->placeName.empty()) continue;
+                    const auto first = person.name.substr(0, person.name.find(' '));
+                    for (const auto& n : { person.name, first }) {
+                        if (n.size() < 4 || (n == first && n != person.name && firsts[first] > 1)) continue;
+                        auto at = text.rfind(n);
+                        while (at != std::string::npos && !wordAt(at, n.size())) at = at ? text.rfind(n, at - 1) : std::string::npos;
+                        if (at != std::string::npos && (best.empty() || at > bestAt)) {
+                            best = home->placeName;
+                            bestAt = at;
+                        }
+                    }
+                }
+            }
+            if (best.empty()) return {};
+            for (const auto& m : set->mills) {
+                if (m.kind != Mills::Kind::Institution && m.placeName == best) mills.push_back(m.id);
+            }
+            return best;
+        }
+
         /** Old news: a rumour every mill has had for a month, stale already, so it retires at the next
          *  sweep and, kept as world knowledge, says what everyone knows. */
         void SeedOld(Ending e, const std::string& text) {
+            if (e.state == "old_local_telling") {
+                // Local old news: its town's mills have had it for a month, and it stays there. Promotion
+                // asks whether the town will still remember it, and keeps it for the town if so.
+                std::vector<std::string> mills;
+                const auto               town = TownIn(e, mills);
+                std::string              error;
+                std::int32_t             rid = 0;
+                if (!mills.empty()) {
+                    const json request = { { "source", "RumourEngine" },
+                                           { "key", "quest:" + e.key },
+                                           { "text", text },
+                                           { "origin", { { "mills", mills } } },
+                                           { "notability", std::clamp(0.3 + 0.4 * e.heard, 0.3, 0.7) },
+                                           { "scope", "local" },
+                                           { "retell", false },
+                                           { "happened", 0.0 },
+                                           { "fresh_days", 0.5 },
+                                           { "subjects", json::array({ "0x14" }) },
+                                           { "topics", json::array({ "the_player", "old_news" }) },
+                                           { "if_absent", true } };
+                    rid = Rumours::Add(Text::Dump(request), error);
+                } else {
+                    error = "its town has no mills now";
+                }
+                if (!rid) {
+                    logger::warn("Quests: local old news: couldn't make a rumour of {} ({})", e.name, error);
+                    Finish(std::move(e), "old_failed");
+                    return;
+                }
+                logger::info("Quests: local old news: rumour #{} from {}, in {} long since; promotion asks whether {} will remember it: {}", rid,
+                             e.name, town, town, text);
+                Finish(std::move(e), "old_local", rid);
+                std::lock_guard lk(g_lock);
+                ++g_oldLocalTold;
+                return;
+            }
             // Every mill has it, so where it starts from hardly matters: where the player was, else any mill.
             json origin;
             if (!e.origin.empty()) origin = { { "location", e.origin } };
@@ -1068,12 +1165,12 @@ namespace RumourEngine::Quests {
                 e.notability = e.rule.notability >= 0.0 ? e.rule.notability : std::clamp(0.5 + 0.4 * r.far, 0.5, 0.9);
                 const bool wide = r.far >= Settings::QuestsOldNewsFar() - 1e-6;
                 logger::info("Quests: old news? {}: word got out {:.2f}, other holds heard of it {:.2f} (needs {:.2f}): {}", e.name, r.heard, r.far,
-                             Settings::QuestsOldNewsFar(), wide ? "news across Skyrim, so it may be told" : "not news across Skyrim, so it isn't told");
-                if (!wide) {
-                    Finish(std::move(e), "old_passed");
-                    return;
-                }
-                e.state = "old_judged";
+                             Settings::QuestsOldNewsFar(),
+                             wide                                         ? "news across Skyrim, so it may be told"
+                             : r.heard >= Settings::QuestsHeard() - 1e-6 ? "not news across Skyrim, but it may be local old news"
+                                                                          : "not news across Skyrim, so it isn't told");
+                // Either way it waits with its answers, judged afresh when old news is picked.
+                e.state = wide ? "old_judged" : "old_passed";
                 e.failures = 0;
                 Store(e);
                 std::lock_guard lk(g_lock);
@@ -1216,7 +1313,7 @@ namespace RumourEngine::Quests {
         std::map<std::string, Ending>      pending;
         std::map<std::string, std::string> oldState;
         std::map<std::string, Ending>      judged;
-        int                                oldTold = 0;
+        int                                oldTold = 0, oldLocalTold = 0;
         Database::With([&](sqlite3* db) {
             sqlite3_stmt* st = nullptr;
             if (sqlite3_prepare_v2(db, "SELECT quest, form_id, stage, state, heard, far, detail, game_time FROM quest_endings;", -1, &st,
@@ -1233,10 +1330,14 @@ namespace RumourEngine::Quests {
                 const bool             old = s.starts_with("old_");
                 // Every row of a quest finished before RumourEngine saw it end, but the ones told
                 // as old news, can be told after all if this save hasn't finished it.
-                if (s == "before" || (old && s != "old_news")) before[key] = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
+                if (s == "before" || (old && s != "old_news" && s != "old_local")) before[key] = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
                 if (old) oldState[key] = state;
                 if (s == "old_news") ++oldTold;
-                if (s != "asking" && s != "telling" && s != "old_asking" && s != "old_judged" && s != "old_telling") continue;
+                if (s == "old_local") ++oldLocalTold;
+                if (s != "asking" && s != "telling" && s != "old_asking" && s != "old_judged" && s != "old_passed" && s != "old_telling" &&
+                    s != "old_local_telling") {
+                    continue;
+                }
                 Ending e;
                 e.key = key;
                 e.form = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
@@ -1259,7 +1360,7 @@ namespace RumourEngine::Quests {
                 }
                 e.notability = d.value("notability", -1.0);
                 e.day = sqlite3_column_double(st, 7);
-                if (s == "old_judged") judged[e.key] = std::move(e);
+                if (s == "old_judged" || s == "old_passed") judged[e.key] = std::move(e);
                 else pending[e.key] = std::move(e);
             }
             sqlite3_finalize(st);
@@ -1275,6 +1376,7 @@ namespace RumourEngine::Quests {
         g_oldState = std::move(oldState);
         g_oldJudged = std::move(judged);
         g_oldTold = oldTold;
+        g_oldLocalTold = oldLocalTold;
         g_rowsRead = true;
         logger::info("Quests: {} line(s) in quests.ini{}, {} quest endings on record, {} still to finish", g_overrides.size(),
                      ini.names.empty() ? " (no quests.ini)" : "", g_known.size(), g_pending.size());
@@ -1298,6 +1400,8 @@ namespace RumourEngine::Quests {
         g_oldState.clear();
         g_oldJudged.clear();
         g_oldTold = 0;
+        g_oldNoTown.clear();
+        g_oldLocalTold = 0;
         g_oldScanned = false;
         g_oldOffLogged = false;
     }
@@ -1359,21 +1463,58 @@ namespace RumourEngine::Quests {
         // Old news: once every candidate is judged, the news that travelled furthest is told, up to
         // quests.old_news_max on the save.
         if (oldOn) {
-            std::vector<Ending> picked;
-            std::size_t         waiting = 0;
-            int                 told = 0;
+            std::vector<Ending>      picked, pickedLocal;
+            std::vector<std::string> noTown;
+            std::size_t              waiting = 0, waitingLocal = 0;
+            int                      told = 0;
             {
                 std::lock_guard lk(g_lock);
                 if (gen != g_generation) return;
                 bool asking = false;
-                int  telling = 0;
+                int  telling = 0, tellingLocal = 0;
                 for (const auto& [key, e] : g_pending) {
                     asking = asking || e.state == "old_asking";
                     telling += e.state == "old_telling" ? 1 : 0;
+                    tellingLocal += e.state == "old_local_telling" ? 1 : 0;
+                }
+                // What the thresholds make of them now: news across Skyrim (far), else local news (heard).
+                const double far = Settings::QuestsOldNewsFar() - 1e-6, heardOut = Settings::QuestsHeard() - 1e-6;
+                // Local old news, the quests word got out of most first, in the town their journal names.
+                if (!asking && !g_oldJudged.empty()) {
+                    std::vector<const Ending*> order;
+                    for (const auto& [key, e] : g_oldJudged) {
+                        if (e.far < far && e.heard >= heardOut && !g_oldNoTown.contains(key)) order.push_back(&e);
+                    }
+                    std::stable_sort(order.begin(), order.end(), [](const Ending* a, const Ending* b) { return a->heard > b->heard; });
+                    const int slots = Settings::QuestsOldNewsLocalMax() - g_oldLocalTold - tellingLocal;
+                    for (const Ending* o : order) {
+                        if (static_cast<int>(pickedLocal.size()) >= slots) break;
+                        std::vector<std::string> mills;
+                        const auto               town = TownIn(*o, mills);
+                        if (town.empty()) {
+                            g_oldNoTown.insert(o->key);
+                            noTown.push_back(o->name);
+                            continue;
+                        }
+                        Ending e = *o;
+                        e.place = town;
+                        pickedLocal.push_back(std::move(e));
+                    }
+                    for (auto& e : pickedLocal) {
+                        g_oldJudged.erase(e.key);
+                        e.state = "old_local_telling";
+                        e.failures = 0;
+                        e.retryAt = {};
+                        g_oldState[e.key] = e.state;
+                        g_pending[e.key] = e;
+                    }
+                    waitingLocal = order.size() - std::min(order.size(), pickedLocal.size() + noTown.size());
                 }
                 if (!asking && !g_oldJudged.empty()) {
                     std::vector<const Ending*> order;
-                    for (const auto& [key, e] : g_oldJudged) order.push_back(&e);
+                    for (const auto& [key, e] : g_oldJudged) {
+                        if (e.far >= far) order.push_back(&e);
+                    }
                     std::stable_sort(order.begin(), order.end(), [](const Ending* a, const Ending* b) { return a->far > b->far; });
                     const int slots = Settings::QuestsOldNewsMax() - g_oldTold - telling;
                     for (int i = 0; i < slots && i < static_cast<int>(order.size()); ++i) picked.push_back(*order[i]);
@@ -1385,9 +1526,25 @@ namespace RumourEngine::Quests {
                         g_oldState[e.key] = e.state;
                         g_pending[e.key] = e;
                     }
-                    waiting = g_oldJudged.size();
+                    waiting = order.size() - std::min(order.size(), picked.size());
                     told = g_oldTold;
                 }
+            }
+            if (!pickedLocal.empty()) {
+                std::string names;
+                for (const auto& e : pickedLocal) {
+                    Store(e);
+                    names += fmt::format("{}{} in {} (word got out {:.2f})", names.empty() ? "" : ", ", e.name, e.place, e.heard);
+                }
+                logger::info("Quests: local old news: telling {}{}", names,
+                             waitingLocal ? fmt::format("; {} more wait for room under quests.old_news_local_max ({})", waitingLocal,
+                                                        Settings::QuestsOldNewsLocalMax())
+                                          : std::string{});
+            }
+            if (!noTown.empty()) {
+                std::string names;
+                for (const auto& n : noTown) names += (names.empty() ? "" : ", ") + n;
+                logger::info("Quests: local old news: {} name no town in their journal, so there's nowhere to tell them: {}", noTown.size(), names);
             }
             if (!picked.empty()) {
                 std::string names;

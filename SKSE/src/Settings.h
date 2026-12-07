@@ -173,6 +173,9 @@ namespace RumourEngine::Settings {
 
     /** How sure the decision model must be (0 to 1) that people will still talk of it in a year. */
     double PromoteLasting();
+    /** How sure (0 to 1) that the people of the towns where it was famous will still bring it up a
+     *  year from now, to keep it for them when it isn't news across Skyrim. 1 keeps nothing locally. */
+    double PromoteLocalLasting();
 
     /** Without a decision model: how notable a rumour must be to be kept instead. */
     double PromoteNotability();
@@ -197,4 +200,8 @@ namespace RumourEngine::Settings {
 
     /** At most this many quests told as old news on a save. */
     int QuestsOldNewsMax();
+
+    /** At most this many quests told as local old news on a save: word got out, but not to other
+     *  holds, and a town in their journal says where. */
+    int QuestsOldNewsLocalMax();
 }
