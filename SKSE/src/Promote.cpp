@@ -74,9 +74,10 @@ namespace RumourEngine::Promote {
             return out;
         }
 
-        /** "Old news from Evening Star of 4E 201, talked about across Skyrim: " */
+        /** "Old news from Evening Star of 4E 201, talked about across Skyrim: ", with no date for old
+         *  news, whose day isn't known. */
         std::string Header(const Rumours::Promotion& p) {
-            const auto when = MonthOf(p.created);
+            const auto when = p.oldNews ? std::string{} : MonthOf(p.created);
             const auto where = Where(p);
             return "Old news" + (when.empty() ? std::string{} : " from " + when) +
                    (where.empty() ? std::string{} : ", talked about " + where) + ": ";
@@ -188,6 +189,13 @@ namespace RumourEngine::Promote {
         }
 
         void Send(unsigned gen, const Rumours::Promotion& p) {
+            if (p.oldNews) {
+                // Written as what people came to know of it already: kept as it is.
+                Rumours::SetPromotionText(p.id, Header(p) + p.text);
+                Done(gen, p.id);
+                logger::info("Promote: rumour #{} is old news, kept as written", p.id);
+                return;
+            }
             std::string versions;
             for (const auto& [place, text] : p.versions) versions += "- " + place + ": " + text + "\n";
             const json ctx = { { "settleText", p.text }, { "settleVersions", Ini::Trim(versions) } };

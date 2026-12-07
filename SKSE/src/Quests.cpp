@@ -95,6 +95,14 @@ namespace RumourEngine::Quests {
         bool                                      g_rowsRead = false;
         std::atomic<bool>                         g_checkQueued = false;
         std::atomic<bool>                         g_sweepQueued = false;
+        // Old news (quests.old_news): the quests a save had finished before RumourEngine saw them
+        // end, the biggest of them told as news everyone across Skyrim knows by now.
+        std::map<std::string, std::string> g_oldState;   // where each stands: old_asking, old_judged, old_passed, ...
+        std::map<std::string, Ending>      g_oldJudged;  // news across Skyrim, waiting for room under quests.old_news_max
+        int                                g_oldTold = 0;
+        bool                               g_oldScanned = false;
+        bool                               g_oldOffLogged = false;
+        std::atomic<bool>                  g_oldQueued = false;
 
         // ---- Text ----
 
@@ -417,6 +425,7 @@ namespace RumourEngine::Quests {
             Store(e, rumourId);
             std::lock_guard lk(g_lock);
             g_pending.erase(e.key);
+            if (e.state.starts_with("old_")) g_oldState[e.key] = e.state;
         }
 
         /** Back in the queue, as it stands now. */
@@ -427,6 +436,96 @@ namespace RumourEngine::Quests {
         }
 
         // ---- Seeing a quest end (the main thread) ----
+
+        /** "Waking Nightmare (a Daedric quest)". */
+        std::string NameFor(RE::TESQuest* q, const std::string& key) {
+            const char* rawName = q->GetName();
+            const auto  quest = Fill(q, rawName ? Text::FromGame(rawName) : key);
+            const char* typeWord = TypeWord(q->GetType());
+            return *typeWord ? fmt::format("{} (a {} quest)", quest, typeWord) : quest;
+        }
+
+        /** "<their name>, a Breton man". */
+        std::string PlayerLine() {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player) return {};
+            const auto* base = player->GetActorBase();
+            const auto  race = player->GetRace() ? NameOf(player->GetRace()) : std::string{};
+            const char* sex = base && base->GetSex() == RE::SEX::kFemale ? "woman" : "man";
+            const bool  an = !race.empty() && std::string_view("AEIOUaeiou").find(race[0]) != std::string_view::npos;
+            return race.empty() ? fmt::format("{}, a {}", NameOf(player), sex)
+                                : fmt::format("{}, a{} {} {}", NameOf(player), an ? "n" : "", race, sex);
+        }
+
+        /** The quest's journal as the player has it, tags filled in: the ending (the entry the journal
+         *  shows now, else the stage that ended it), after the entry that set the scene when the ending
+         *  doesn't restate it. Empty with no entry to tell it from. */
+        std::string JournalOf(RE::TESQuest* q, const PluginScan::QuestJournal& j, int stage, const std::string& key, bool preview,
+                              int& endStage, int& endItem) {
+            auto stageOf = [&](int index) -> const PluginScan::QuestStage* {
+                for (const auto& s : j.stages) {
+                    if (s.index == index) return &s;
+                }
+                return nullptr;
+            };
+            std::string ending;
+            endStage = -1;
+            endItem = -1;
+            if (const auto* inst = Instance(q)) {
+                if (const auto* s = stageOf(inst->journalStage);
+                    s && inst->journalStageItem >= 0 && inst->journalStageItem < static_cast<int>(s->entries.size())) {
+                    ending = EntryText(j, s->entries[inst->journalStageItem]);
+                    endStage = s->index;
+                    endItem = inst->journalStageItem;
+                }
+            }
+            if (ending.empty()) {
+                if (const auto* s = stageOf(stage)) {
+                    for (int pass = 0; pass < 2 && ending.empty(); ++pass) {
+                        for (std::size_t i = 0; i < s->entries.size() && ending.empty(); ++i) {
+                            if (pass == 0 && !(s->entries[i].flags & 1)) continue;
+                            ending = EntryText(j, s->entries[i]);
+                            endStage = s->index;
+                            endItem = static_cast<int>(i);
+                        }
+                    }
+                }
+            }
+            if (ending.empty()) return {};
+            ending = Fill(q, ending);
+
+            // The opening: the first stage before the ending that the player got to, with one entry
+            // (or several saying the same), which sets the scene. Many entries restate the earlier
+            // ones, and then the ending is enough. Should the game say no stage of the journal was
+            // done, it can't be asked here, and the first such stage at all will do.
+            std::set<std::uint16_t> done;
+            for (const auto& s : j.stages) {
+                if (StageDone(q, s.index)) done.insert(s.index);
+            }
+            if (preview) {
+                std::string list;
+                for (auto i : done) list += fmt::format(" {}", i);
+                logger::info("Quests: preview: {} has {} of the journal's {} stage(s) done:{}", key, done.size(), j.stages.size(), done.empty() ? " none, so any may open it" : list);
+            }
+            std::string opening;
+            for (int pass = 0; pass < 2 && opening.empty(); ++pass) {
+                if (pass == 1 && !done.empty()) break;
+                for (const auto& s : j.stages) {
+                    if (endStage >= 0 && s.index >= endStage) continue;
+                    if (pass == 0 && !done.contains(s.index)) continue;
+                    std::set<std::string> texts;
+                    for (const auto& en : s.entries) {
+                        if (en.flags & 3) continue;
+                        if (auto t = EntryText(j, en); !t.empty()) texts.insert(t);
+                    }
+                    if (texts.size() == 1) {
+                        opening = Fill(q, *texts.begin());
+                        break;
+                    }
+                }
+            }
+            return opening.empty() || ending.starts_with(opening.substr(0, 40)) ? ending : opening + "\n...\n" + ending;
+        }
 
         /** A quest has ended: what its journal says, and where. With `preview` (the debug inbox), a
          *  quest the save finished long ago, logged and, with `ask`, taken through the calls too. */
@@ -473,9 +572,7 @@ namespace RumourEngine::Quests {
             e.rule = rule;
             auto* calendar = RE::Calendar::GetSingleton();
             e.day = calendar ? calendar->GetCurrentGameTime() : 0.0;
-            const auto quest = Fill(q, rawName ? Text::FromGame(rawName) : key);
-            const char* typeWord = TypeWord(type);
-            e.name = *typeWord ? fmt::format("{} (a {} quest)", quest, typeWord) : quest;
+            e.name = NameFor(q, key);
 
             auto takeIt = [&](const char* state, const std::string& why) {
                 e.state = state;
@@ -489,73 +586,12 @@ namespace RumourEngine::Quests {
                 return;
             }
 
-            // The ending: the entry the journal shows now, else the stage that ended it.
-            const auto& j = jit->second;
-            auto        stageOf = [&](int index) -> const PluginScan::QuestStage* {
-                for (const auto& s : j.stages) {
-                    if (s.index == index) return &s;
-                }
-                return nullptr;
-            };
-            std::string ending;
-            int         endStage = -1, endItem = -1;
-            if (const auto* inst = Instance(q)) {
-                if (const auto* s = stageOf(inst->journalStage);
-                    s && inst->journalStageItem >= 0 && inst->journalStageItem < static_cast<int>(s->entries.size())) {
-                    ending = EntryText(j, s->entries[inst->journalStageItem]);
-                    endStage = s->index;
-                    endItem = inst->journalStageItem;
-                }
-            }
-            if (ending.empty()) {
-                if (const auto* s = stageOf(stage)) {
-                    for (int pass = 0; pass < 2 && ending.empty(); ++pass) {
-                        for (std::size_t i = 0; i < s->entries.size() && ending.empty(); ++i) {
-                            if (pass == 0 && !(s->entries[i].flags & 1)) continue;
-                            ending = EntryText(j, s->entries[i]);
-                            endStage = s->index;
-                            endItem = static_cast<int>(i);
-                        }
-                    }
-                }
-            }
-            if (ending.empty()) {
+            int endStage = -1, endItem = -1;
+            e.journal = JournalOf(q, jit->second, stage, key, preview, endStage, endItem);
+            if (e.journal.empty()) {
                 takeIt("untold", "no journal entry to tell it from");
                 return;
             }
-            ending = Fill(q, ending);
-
-            // The opening: the first stage before the ending that the player got to, with one entry
-            // (or several saying the same), which sets the scene. Many entries restate the earlier
-            // ones, and then the ending is enough. Should the game say no stage of the journal was
-            // done, it can't be asked here, and the first such stage at all will do.
-            std::set<std::uint16_t> done;
-            for (const auto& s : j.stages) {
-                if (StageDone(q, s.index)) done.insert(s.index);
-            }
-            if (preview) {
-                std::string list;
-                for (auto i : done) list += fmt::format(" {}", i);
-                logger::info("Quests: preview: {} has {} of the journal's {} stage(s) done:{}", key, done.size(), j.stages.size(), done.empty() ? " none, so any may open it" : list);
-            }
-            std::string opening;
-            for (int pass = 0; pass < 2 && opening.empty(); ++pass) {
-                if (pass == 1 && !done.empty()) break;
-                for (const auto& s : j.stages) {
-                    if (endStage >= 0 && s.index >= endStage) continue;
-                    if (pass == 0 && !done.contains(s.index)) continue;
-                    std::set<std::string> texts;
-                    for (const auto& en : s.entries) {
-                        if (en.flags & 3) continue;
-                        if (auto t = EntryText(j, en); !t.empty()) texts.insert(t);
-                    }
-                    if (texts.size() == 1) {
-                        opening = Fill(q, *texts.begin());
-                        break;
-                    }
-                }
-            }
-            e.journal = opening.empty() || ending.starts_with(opening.substr(0, 40)) ? ending : opening + "\n...\n" + ending;
 
             // Where it ended, which is where the talk starts: the player's location, else their
             // cell's, else (in the wilderness) the nearest exterior cell's, else the last one they
@@ -623,14 +659,7 @@ namespace RumourEngine::Quests {
                     e.place += (e.place.empty() ? "" : ", in ") + h->second;
                 }
             }
-            if (player) {
-                const auto* base = player->GetActorBase();
-                const auto  race = player->GetRace() ? NameOf(player->GetRace()) : std::string{};
-                const char* sex = base && base->GetSex() == RE::SEX::kFemale ? "woman" : "man";
-                const bool  an = !race.empty() && std::string_view("AEIOUaeiou").find(race[0]) != std::string_view::npos;
-                e.player = race.empty() ? fmt::format("{}, a {}", NameOf(player), sex)
-                                        : fmt::format("{}, a{} {} {}", NameOf(player), an ? "n" : "", race, sex);
-            }
+            e.player = PlayerLine();
 
             if (rule.notability >= 0.0) {
                 e.state = "telling";
@@ -727,8 +756,17 @@ namespace RumourEngine::Quests {
             {
                 std::lock_guard lk(g_lock);
                 if (gen != g_generation) return;
-                for (const auto& [key, form] : before) g_known.insert(key);
-                for (const auto& key : again) g_known.erase(key);
+                for (const auto& [key, form] : before) {
+                    g_known.insert(key);
+                    g_before[key] = form;
+                }
+                for (const auto& key : again) {
+                    g_known.erase(key);
+                    // Not finished in this save: told when it ends, not as old news.
+                    g_oldState.erase(key);
+                    g_oldJudged.erase(key);
+                    if (auto p = g_pending.find(key); p != g_pending.end() && p->second.state.starts_with("old_")) g_pending.erase(p);
+                }
                 g_loaded = true;
                 g_swept = true;
                 total = g_known.size();
@@ -744,6 +782,88 @@ namespace RumourEngine::Quests {
             logger::info("Quests: watching for quest endings; {} on record ({} newly found finished before RumourEngine saw them end), "
                          "{} under way",
                          total, before.size(), waiting);
+        }
+
+        /** The player's location as an origin, in hex; empty where there's none. */
+        std::string OriginNow() {
+            auto*            player = RE::PlayerCharacter::GetSingleton();
+            RE::BGSLocation* loc = player ? player->GetCurrentLocation() : nullptr;
+            if (!loc && player) {
+                if (auto* cell = player->GetParentCell()) loc = cell->GetLocation();
+            }
+            return loc ? fmt::format("0x{:08X}", loc->GetFormID()) : std::string{};
+        }
+
+        /** Old news: of the quests this save had finished before RumourEngine saw them end, those that
+         *  would have been asked about had they ended in play. Each is asked how far word of it went,
+         *  and the news across Skyrim among them is told (quests.old_news). Once a load. */
+        void ScanOld(unsigned gen) {
+            std::shared_ptr<const PluginScan::Result>       scan;
+            std::vector<std::pair<std::string, RE::FormID>> before;
+            std::size_t                                     done = 0;
+            {
+                std::lock_guard lk(g_lock);
+                if (gen != g_generation || g_oldScanned) return;
+                g_oldScanned = true;
+                scan = g_scan;
+                for (const auto& [key, form] : g_before) {
+                    if (g_oldState.contains(key)) ++done;
+                    else before.emplace_back(key, form);
+                }
+            }
+            if (!scan) return;
+            auto*        calendar = RE::Calendar::GetSingleton();
+            const double day = calendar ? calendar->GetCurrentGameTime() : 0.0;
+            const auto   origin = OriginNow();
+            const auto   player = PlayerLine();
+            std::vector<Ending> asking;
+            std::size_t         passed = 0;
+            for (const auto& [key, form] : before) {
+                auto* q = RE::TESForm::LookupByID<RE::TESQuest>(form);
+                if (!q || KeyOf(q) != key || !q->IsCompleted()) continue;
+                const auto stage = q->GetCurrentStageID();
+                Override   rule;
+                {
+                    std::lock_guard lk(g_lock);
+                    rule = RuleFor(key, stage);
+                }
+                const auto  jit = scan->quests.find(form);
+                const char* rawName = q->GetName();
+                if (rule.rule == Rule::Never || jit == scan->quests.end() ||
+                    (rule.rule == Rule::None && SkipReason(q->GetType(), rawName && *rawName, jit->second.hasObjectives))) {
+                    ++passed;  // never, no journal, or errands and bookkeeping
+                    continue;
+                }
+                Ending e;
+                e.key = key;
+                e.form = form;
+                e.stage = stage;
+                e.rule = rule;
+                e.name = NameFor(q, key);
+                int endStage = -1, endItem = -1;
+                e.journal = JournalOf(q, jit->second, stage, key, false, endStage, endItem);
+                if (e.journal.empty()) {
+                    ++passed;
+                    continue;
+                }
+                e.player = player;
+                e.origin = origin;
+                e.day = day;
+                e.state = "old_asking";
+                asking.push_back(std::move(e));
+            }
+            for (const auto& e : asking) Store(e);
+            {
+                std::lock_guard lk(g_lock);
+                if (gen != g_generation) return;
+                for (auto& e : asking) {
+                    g_oldState[e.key] = e.state;
+                    g_pending[e.key] = e;
+                }
+            }
+            logger::info("Quests: old news: {} quest(s) finished before RumourEngine saw them end and not yet weighed as old news; asking how far "
+                         "word of {} went ({} have no journal to tell, are errands, or quests.ini says never; {} weighed already)",
+                         before.size(), asking.size(), passed, done);
         }
 
         class StageSink final : public RE::BSTEventSink<RE::TESQuestStageEvent> {
@@ -811,7 +931,8 @@ namespace RumourEngine::Quests {
         }
 
         void Tell(unsigned gen, const Ending& e) {
-            const json ctx = { { "questName", e.name }, { "questJournal", e.journal }, { "questPlayer", e.player }, { "questPlace", e.place } };
+            json ctx = { { "questName", e.name }, { "questJournal", e.journal }, { "questPlayer", e.player }, { "questPlace", e.place } };
+            if (e.state == "old_telling") ctx["questOld"] = true;
             const auto key = e.key;
             const bool queued = SkyrimNet::SendCustomPrompt(kPrompt, kVariant, Text::Dump(ctx), [gen, key](std::string text, bool ok) {
                 // A SkyrimNet worker thread: no RE:: here.
@@ -869,8 +990,119 @@ namespace RumourEngine::Quests {
             logger::info("Quests: {} will be told, as quests.ini says always ({}; notability {:.2f})", e.name, why, e.notability);
         }
 
+        /** Without an answer on how far word went, old news isn't told: it's back on record as finished
+         *  before, to be asked again at a later load. */
+        void OldUnasked(Ending e, const std::string& why) {
+            logger::info("Quests: old news: {} isn't told ({}, and old news needs the decision model to say how far word of it went)", e.name,
+                         why);
+            e.state = "before";
+            Store(e);
+            std::lock_guard lk(g_lock);
+            g_pending.erase(e.key);
+            g_oldState.erase(e.key);
+        }
+
+        /** Old news: a rumour every mill has had for a month, stale already, so it retires at the next
+         *  sweep and, kept as world knowledge, says what everyone knows. */
+        void SeedOld(Ending e, const std::string& text) {
+            // Every mill has it, so where it starts from hardly matters: where the player was, else any mill.
+            json origin;
+            if (!e.origin.empty()) origin = { { "location", e.origin } };
+            json anyMill;
+            if (const auto set = Mills::Current(); set && !set->mills.empty()) anyMill = { { "mills", json::array({ set->mills.front().id }) } };
+            if (origin.is_null()) origin = anyMill;
+            json request = { { "source", "RumourEngine" },
+                             { "key", "quest:" + e.key },
+                             { "text", text },
+                             { "origin", origin },
+                             { "notability", e.notability },
+                             { "scope", "proclaimed" },
+                             { "retell", false },
+                             { "happened", 0.0 },  // as far back as it goes, a month
+                             { "fresh_days", 0.5 },
+                             { "subjects", json::array({ "0x14" }) },
+                             { "topics", json::array({ "the_player", "old_news" }) },
+                             { "promote", "always" },
+                             { "if_absent", true } };
+            std::string error;
+            auto        rid = Rumours::Add(Text::Dump(request), error);
+            if (!rid && !anyMill.is_null() && request["origin"] != anyMill) {
+                request["origin"] = anyMill;
+                rid = Rumours::Add(Text::Dump(request), error);
+            }
+            if (!rid) {
+                logger::warn("Quests: old news: couldn't make a rumour of {} ({})", e.name, error);
+                Finish(std::move(e), "old_failed");
+                return;
+            }
+            logger::info("Quests: old news: rumour #{} from {} (notability {:.2f}), round every mill long since; it becomes world knowledge "
+                         "when it retires: {}",
+                         rid, e.name, e.notability, text);
+            Finish(std::move(e), "old_news", rid);
+            std::lock_guard lk(g_lock);
+            ++g_oldTold;
+        }
+
+        void ApplyOld(Ending e, const Reply& r) {
+            if (e.state == "old_asking") {
+                if (!r.ok) {
+                    if (r.noRoute) {
+                        {
+                            std::lock_guard lk(g_lock);
+                            g_noRoute = true;
+                        }
+                        OldUnasked(std::move(e), "no decision provider");
+                        return;
+                    }
+                    if (++e.failures < kMaxAttempts) {
+                        e.retryAt = Clock::now() + std::chrono::seconds(30 * e.failures);
+                        Requeue(e);
+                        logger::warn("Quests: old news: no answer on {} ({}); asking again shortly", e.name, r.text);
+                        return;
+                    }
+                    OldUnasked(std::move(e), "the decision model didn't answer");
+                    return;
+                }
+                e.heard = r.heard;
+                e.far = r.far;
+                e.notability = e.rule.notability >= 0.0 ? e.rule.notability : std::clamp(0.5 + 0.4 * r.far, 0.5, 0.9);
+                const bool wide = r.far >= Settings::QuestsOldNewsFar() - 1e-6;
+                logger::info("Quests: old news? {}: word got out {:.2f}, other holds heard of it {:.2f} (needs {:.2f}): {}", e.name, r.heard, r.far,
+                             Settings::QuestsOldNewsFar(), wide ? "news across Skyrim, so it may be told" : "not news across Skyrim, so it isn't told");
+                if (!wide) {
+                    Finish(std::move(e), "old_passed");
+                    return;
+                }
+                e.state = "old_judged";
+                e.failures = 0;
+                Store(e);
+                std::lock_guard lk(g_lock);
+                g_pending.erase(e.key);
+                g_oldState[e.key] = e.state;
+                g_oldJudged[e.key] = std::move(e);
+                return;
+            }
+            // Telling.
+            if (r.ok) {
+                SeedOld(std::move(e), r.text);
+                return;
+            }
+            if (++e.failures < kMaxAttempts) {
+                e.retryAt = Clock::now() + std::chrono::seconds(30 * e.failures);
+                Requeue(e);
+                logger::warn("Quests: old news: the telling of {} failed ({}); trying again shortly", e.name, r.text);
+                return;
+            }
+            logger::warn("Quests: old news: the telling of {} failed {} times, so it isn't told", e.name, kMaxAttempts);
+            Finish(std::move(e), "old_failed");
+        }
+
         void Apply(Ending e, const Reply& r) {
             e.inFlight = false;
+            if (e.state.starts_with("old_")) {
+                ApplyOld(std::move(e), r);
+                return;
+            }
             if (e.state == "asking") {
                 if (!r.ok) {
                     if (r.noRoute) {
@@ -982,6 +1214,9 @@ namespace RumourEngine::Quests {
         std::set<std::string>              known;
         std::map<std::string, RE::FormID>  before;
         std::map<std::string, Ending>      pending;
+        std::map<std::string, std::string> oldState;
+        std::map<std::string, Ending>      judged;
+        int                                oldTold = 0;
         Database::With([&](sqlite3* db) {
             sqlite3_stmt* st = nullptr;
             if (sqlite3_prepare_v2(db, "SELECT quest, form_id, stage, state, heard, far, detail, game_time FROM quest_endings;", -1, &st,
@@ -995,8 +1230,13 @@ namespace RumourEngine::Quests {
                 if (!key || !state) continue;
                 known.insert(key);
                 const std::string_view s = state;
-                if (s == "before") before[key] = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
-                if (s != "asking" && s != "telling") continue;
+                const bool             old = s.starts_with("old_");
+                // Every row of a quest finished before RumourEngine saw it end, but the ones told
+                // as old news, can be told after all if this save hasn't finished it.
+                if (s == "before" || (old && s != "old_news")) before[key] = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
+                if (old) oldState[key] = state;
+                if (s == "old_news") ++oldTold;
+                if (s != "asking" && s != "telling" && s != "old_asking" && s != "old_judged" && s != "old_telling") continue;
                 Ending e;
                 e.key = key;
                 e.form = static_cast<RE::FormID>(sqlite3_column_int64(st, 1));
@@ -1019,7 +1259,8 @@ namespace RumourEngine::Quests {
                 }
                 e.notability = d.value("notability", -1.0);
                 e.day = sqlite3_column_double(st, 7);
-                pending[e.key] = std::move(e);
+                if (s == "old_judged") judged[e.key] = std::move(e);
+                else pending[e.key] = std::move(e);
             }
             sqlite3_finalize(st);
         });
@@ -1027,9 +1268,13 @@ namespace RumourEngine::Quests {
         std::lock_guard lk(g_lock);
         g_overrides = std::move(rules);
         for (auto& [key, e] : pending) e.rule = RuleFor(key, e.stage);
+        for (auto& [key, e] : judged) e.rule = RuleFor(key, e.stage);
         g_known = std::move(known);
         g_before = std::move(before);
         g_pending = std::move(pending);
+        g_oldState = std::move(oldState);
+        g_oldJudged = std::move(judged);
+        g_oldTold = oldTold;
         g_rowsRead = true;
         logger::info("Quests: {} line(s) in quests.ini{}, {} quest endings on record, {} still to finish", g_overrides.size(),
                      ini.names.empty() ? " (no quests.ini)" : "", g_known.size(), g_pending.size());
@@ -1050,12 +1295,18 @@ namespace RumourEngine::Quests {
         g_loaded = false;
         g_swept = false;
         g_rowsRead = false;
+        g_oldState.clear();
+        g_oldJudged.clear();
+        g_oldTold = 0;
+        g_oldScanned = false;
+        g_oldOffLogged = false;
     }
 
     void Pump() {
         if (!Session::IsReady()) return;
-        unsigned gen;
-        bool     watching, sweep, noRoute;
+        unsigned   gen;
+        bool       watching, sweep, noRoute, scanOld;
+        const bool oldOn = Settings::QuestsEnabled() && Settings::QuestsOldNews() && Settings::PromoteEnabled();
         {
             std::lock_guard lk(g_lock);
             if (!g_rowsRead) return;
@@ -1063,6 +1314,13 @@ namespace RumourEngine::Quests {
             watching = !g_watch.empty();
             sweep = !g_swept && g_scan;
             noRoute = g_noRoute;
+            scanOld = g_swept && !g_oldScanned && Settings::QuestsEnabled() && Settings::QuestsOldNews();
+            if (scanOld && !Settings::PromoteEnabled()) {
+                scanOld = false;
+                if (!std::exchange(g_oldOffLogged, true)) {
+                    logger::info("Quests: old news is on, but promotion to world knowledge is off, and old news is world knowledge");
+                }
+            }
         }
         auto* task = SKSE::GetTaskInterface();
         if (!task) return;
@@ -1078,6 +1336,12 @@ namespace RumourEngine::Quests {
                 CheckWatched(gen);
             });
         }
+        if (scanOld && !g_oldQueued.exchange(true)) {
+            task->AddTask([gen]() {
+                g_oldQueued = false;
+                ScanOld(gen);
+            });
+        }
 
         // What came back since the last look.
         std::vector<std::pair<Ending, Reply>> replies;
@@ -1091,6 +1355,53 @@ namespace RumourEngine::Quests {
         for (auto& [e, r] : replies) Apply(std::move(e), r);
 
         if (!Settings::QuestsEnabled()) return;
+
+        // Old news: once every candidate is judged, the news that travelled furthest is told, up to
+        // quests.old_news_max on the save.
+        if (oldOn) {
+            std::vector<Ending> picked;
+            std::size_t         waiting = 0;
+            int                 told = 0;
+            {
+                std::lock_guard lk(g_lock);
+                if (gen != g_generation) return;
+                bool asking = false;
+                int  telling = 0;
+                for (const auto& [key, e] : g_pending) {
+                    asking = asking || e.state == "old_asking";
+                    telling += e.state == "old_telling" ? 1 : 0;
+                }
+                if (!asking && !g_oldJudged.empty()) {
+                    std::vector<const Ending*> order;
+                    for (const auto& [key, e] : g_oldJudged) order.push_back(&e);
+                    std::stable_sort(order.begin(), order.end(), [](const Ending* a, const Ending* b) { return a->far > b->far; });
+                    const int slots = Settings::QuestsOldNewsMax() - g_oldTold - telling;
+                    for (int i = 0; i < slots && i < static_cast<int>(order.size()); ++i) picked.push_back(*order[i]);
+                    for (auto& e : picked) {
+                        g_oldJudged.erase(e.key);
+                        e.state = "old_telling";
+                        e.failures = 0;
+                        e.retryAt = {};
+                        g_oldState[e.key] = e.state;
+                        g_pending[e.key] = e;
+                    }
+                    waiting = g_oldJudged.size();
+                    told = g_oldTold;
+                }
+            }
+            if (!picked.empty()) {
+                std::string names;
+                for (const auto& e : picked) {
+                    Store(e);
+                    names += fmt::format("{}{} (other holds {:.2f})", names.empty() ? "" : ", ", e.name, e.far);
+                }
+                logger::info("Quests: old news: telling {}{}", names,
+                             waiting ? fmt::format("; {} more wait for room under quests.old_news_max ({}, {} told before)", waiting,
+                                                   Settings::QuestsOldNewsMax(), told)
+                                     : std::string{});
+            }
+        }
+
         // One call at a time: a few quests end in a game day at most.
         std::optional<Ending> next;
         {
@@ -1106,18 +1417,23 @@ namespace RumourEngine::Quests {
                 logger::warn("Quests: no reply on {} in {} minutes{}", e.name, kCallTimeout.count(),
                              e.failures >= kMaxAttempts ? "; leaving it until the next load" : "; trying again");
             }
-            for (auto& [key, e] : g_pending) {
-                if (now < e.retryAt) continue;
-                e.inFlight = true;
-                e.sentAt = now;
-                next = e;
-                break;
+            // This session's endings first, then old news.
+            for (int pass = 0; pass < 2 && !next; ++pass) {
+                for (auto& [key, e] : g_pending) {
+                    const bool old = e.state.starts_with("old_");
+                    if (old != (pass == 1) || (old && !oldOn) || now < e.retryAt) continue;
+                    e.inFlight = true;
+                    e.sentAt = now;
+                    next = e;
+                    break;
+                }
             }
         }
         if (!next) return;
-        if (next->state == "asking") {
+        if (next->state == "asking" || next->state == "old_asking") {
             if (noRoute) {
-                Unasked(*next, "no decision provider");
+                if (next->state == "asking") Unasked(*next, "no decision provider");
+                else OldUnasked(*next, "no decision provider");
                 return;
             }
             Ask(gen, *next);

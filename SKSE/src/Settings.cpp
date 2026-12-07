@@ -53,6 +53,8 @@ namespace RumourEngine::Settings {
         std::atomic<double>    g_minTeller = 0.6;
         std::atomic<double>    g_askSubject = 0.7;
         std::atomic<double>    g_sameTable = 0.9;
+        std::atomic<double>    g_oldTalkChance = 0.1;
+        std::atomic<double>    g_oldTalkHours = 48.0;
         std::atomic<double>    g_subjectShare = 0.75;
         std::atomic<bool>      g_rateBios = true;
         std::atomic<double>    g_bioWeight = 0.7;
@@ -93,10 +95,13 @@ namespace RumourEngine::Settings {
         std::atomic<bool>      g_promoteEnabled = true;
         std::atomic<double>    g_promoteNotability = 0.8;
         std::atomic<double>    g_promoteMinReach = 0.25;
-        std::atomic<double>    g_promoteLasting = 0.4;
+        std::atomic<double>    g_promoteLasting = 0.35;
         std::atomic<bool>      g_questsEnabled = true;
         std::atomic<double>    g_questsHeard = 0.5;
         std::atomic<double>    g_questsNotability = 0.7;
+        std::atomic<bool>      g_questsOldNews = false;
+        std::atomic<double>    g_questsOldNewsFar = 0.5;
+        std::atomic<int>       g_questsOldNewsMax = 5;
     }
 
     void Refresh() {
@@ -115,6 +120,8 @@ namespace RumourEngine::Settings {
         g_minTeller = ReadDouble("starter.min_teller_score", 0.6);
         g_askSubject = std::clamp(ReadDouble("starter.ask_subject_score", 0.7), 0.0, 1.0);
         g_sameTable = std::clamp(ReadDouble("starter.same_table_score", 0.9), 0.0, 1.0);
+        g_oldTalkChance = std::clamp(ReadDouble("starter.old_talk_chance", 0.1), 0.0, 1.0);
+        g_oldTalkHours = std::clamp(ReadDouble("starter.old_talk_hours", 48.0), 1.0, 720.0);
         g_subjectShare = std::clamp(ReadDouble("reach.subject_share", 0.75), 0.0, 1.0);
         g_rateBios = ReadBool("gossip.rate_bios", true);
         g_bioWeight = std::clamp(ReadDouble("gossip.bio_weight", 0.7), 0.0, 1.0);
@@ -156,10 +163,13 @@ namespace RumourEngine::Settings {
         g_promoteEnabled = ReadBool("promote.enabled", true);
         g_promoteNotability = std::clamp(ReadDouble("promote.notability", 0.8), 0.0, 1.0);
         g_promoteMinReach = std::clamp(ReadDouble("promote.min_reach", 0.25), 0.0, 1.0);
-        g_promoteLasting = std::clamp(ReadDouble("promote.lasting", 0.4), 0.0, 1.0);
+        g_promoteLasting = std::clamp(ReadDouble("promote.lasting", 0.35), 0.0, 1.0);
         g_questsEnabled = ReadBool("quests.enabled", true);
         g_questsHeard = std::clamp(ReadDouble("quests.heard", 0.5), 0.0, 1.0);
         g_questsNotability = std::clamp(ReadDouble("quests.notability", 0.7), 0.0, 1.0);
+        g_questsOldNews = ReadBool("quests.old_news", false);
+        g_questsOldNewsFar = std::clamp(ReadDouble("quests.old_news_far", 0.5), 0.0, 1.0);
+        g_questsOldNewsMax = std::clamp(ReadInt("quests.old_news_max", 5), 0, 50);
     }
 
     bool      Enabled() { return g_enabled; }
@@ -177,6 +187,8 @@ namespace RumourEngine::Settings {
     double    MinTellerScore() { return g_minTeller; }
     double    AskSubjectScore() { return g_askSubject; }
     double    SameTableScore() { return g_sameTable; }
+    double    OldTalkChance() { return g_oldTalkChance; }
+    double    OldTalkHours() { return g_oldTalkHours; }
     double    ReachSubjectShare() { return g_subjectShare; }
     bool      RateBios() { return g_rateBios; }
     double    BioWeight() { return g_bioWeight; }
@@ -221,4 +233,7 @@ namespace RumourEngine::Settings {
     bool      QuestsEnabled() { return g_questsEnabled; }
     double    QuestsHeard() { return g_questsHeard; }
     double    QuestsNotability() { return g_questsNotability; }
+    bool      QuestsOldNews() { return g_questsOldNews; }
+    double    QuestsOldNewsFar() { return g_questsOldNewsFar; }
+    int       QuestsOldNewsMax() { return g_questsOldNewsMax; }
 }

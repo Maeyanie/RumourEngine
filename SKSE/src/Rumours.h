@@ -230,6 +230,7 @@ namespace RumourEngine::Rumours {
         std::vector<std::pair<std::string, std::string>> versions;  // (place, telling): one per hold, furthest travelled first
         std::vector<std::string> holds;  // the holds it reached, by display name
         std::size_t              allHolds = 0;
+        bool                     oldNews = false;  // topic "old_news": already settled, and when it happened isn't known
     };
 
     /** The candidates still to be decided, and the promoted rumours with no world-knowledge entry yet. */
@@ -255,6 +256,16 @@ namespace RumourEngine::Rumours {
      *  condition's contains(); empty if none. Any thread; cached until something it depends on
      *  changes. */
     std::string HeardPromoted(RE::FormID formId);
+
+    /** A promoted rumour someone has heard: old news they may still bring up (ADR-001, "Old talk"). */
+    struct Old {
+        std::int32_t            id = 0;
+        std::string             text;      // its world-knowledge entry: "Old news from ..., talked about ...: ..."
+        std::vector<RE::FormID> subjects;  // who it's about, by form
+    };
+
+    /** The promoted rumours this actor has heard, with their entry written. Any thread. */
+    std::vector<Old> OldNews(RE::FormID formId);
 
     /** Promoted rumours, and how many still wait for their entry. */
     std::pair<std::size_t, std::size_t> PromotedCount();

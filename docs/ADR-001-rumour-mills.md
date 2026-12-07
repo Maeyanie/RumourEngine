@@ -687,6 +687,64 @@ makes them rumours. *Built 2026-11-21, the user's idea before 1.0.*
   provider, only what it says to tell is told, at `quests.notability` (0.7).
   It ships the biggest vanilla endings as always, so they are told without a
   decision model, and `never` for the two endings Jev mistook for news.
+- **Old news** (`quests.old_news`, off by default; issue #1, built
+  2026-12-06). Added to a playthrough under way, RumourEngine records every
+  quest already finished as `before` and can't tell how it ended where it
+  ended: it doesn't know when or where. On one player's save that was 195
+  quests, the main story and the College among them, so the biggest news of
+  the playthrough never went round while yesterday's errands did. The user's
+  call (2026-12-02): Skyrim-wide news only, since that's what people would
+  still be talking about.
+  - **Candidates** are the `before` rows whose quest this save has finished
+    and that would be asked about had they ended in play (a journal, and a
+    type or objectives, or a `quests.ini` line other than `never`). It works
+    from the rows, not only a first load, so a save swept by an earlier
+    version gets it too. Each is asked the quest decision, which never reads
+    the place.
+  - **Skyrim-wide by `far` alone**, at `quests.old_news_far` (0.5). Not
+    `quests.ini`'s `always`, as first planned: that list holds local news too
+    (Laid to Rest, Waking Nightmare, Blood on the Ice, `far` about 0.2), which
+    would be wrong as "talked about across Skyrim". On `quest_panel.py`'s 60
+    endings on Jev (2026-12-06), 0.5 takes 8: six of the 8 it labels news
+    across Skyrim (MQ104 0.56, MQ305 0.90, both CWObj endings 0.88 and 0.91,
+    DB05 0.78, DB11 0.80), the Greybeards' summons (MQ105 0.52, labelled a
+    judgement call) and the Eye of Magnus (MG08 0.62, labelled local), all of
+    which I'd call Skyrim-wide. It misses A Jarl's Justice (0.25) and Blood's
+    Honor (0.29). 0.6 loses the dragon and the summons; 0.45 adds Destroy the
+    Dark Brotherhood and A Night to Remember.
+  - **Capped** at `quests.old_news_max` (5) on a save, once every candidate
+    is judged, the furthest-travelled first; the rest wait in `old_judged`,
+    so raising the cap tells the next ones. States: `old_asking`,
+    `old_judged`, `old_passed`, `old_telling`, `old_news`, `old_failed`.
+    Without a decision model it isn't told: the row goes back to `before`.
+  - **The account** (`rumour_quest` with `questOld`): what everyone across
+    Skyrim knows by now, no date, and nothing done in secret pinned on the
+    player: Bound Until Death is known for the death, not the killer.
+  - **The rumour** is the same key, `quest:<editorid>`, so an old quest
+    ending again can't be told twice. It's proclaimed, `retell` off,
+    `happened` a month back (as far as that goes) and `fresh_days` 0.5, so
+    every mill has had it long since and it's stale already: the starter
+    never tells it, and the next sweep retires it. `promote: always` and the
+    topic `old_news` make it world knowledge as written, with no settled
+    account to write and an undated header: "Old news, talked about across
+    Skyrim: …". A proclaimed rumour is heard by everyone in the mills it
+    reached, so the entry's `get_rumourengine_heard` condition holds for
+    them. A reload to before it was made takes it back like any promotion,
+    and the sweep there redoes it.
+  - **In play (2026-12-06):** on a save with 23 `before` rows, 18 were
+    asked (2 passed over: no journal, errands or `never`). One passed:
+    Before the Storm at exactly 0.50. Unbound read 0.45, Bleak Falls Barrow
+    0.33, the Companions' first quests about 0.3, Waking Nightmare 0.30 and
+    the mods' quests below 0.4. It was seeded, retired and kept within 16
+    seconds of the scan starting: "Old news, talked about across Skyrim: A
+    Breton man brought word to Jarl Balgruuf in Whiterun that a dragon had
+    destroyed Helgen…", with the same condition as any promoted rumour. The
+    writer kept "the Jarl rewarded him", which the prompt asks it to leave
+    out; minor. The setting has to be saved on to take effect, and then it
+    starts without a reload.
+  - **The user, on seeing it:** as world knowledge alone it's what a
+    knowledge pack does, and one already does it. What makes it RumourEngine
+    is people talking about it: see Old talk, under Delivery.
 
 ### Writing: seeding and retelling
 
@@ -905,6 +963,14 @@ The **GossipStarter** follows FactionEngine's version:
 - **The next item.** A gossip whose first item can't be told here (told
   already, or nobody close it may go to) tries their next, up to four. Only
   the first is marked in their bio, so a later one is named in the narration.
+  *Fixed 2026-12-06:* the candidates were taken as their 8 freshest rumours
+  (4 they were there for) and then filtered, so once those 8 had been told
+  until people stopped raising them, nothing older was ever offered, fresh
+  or not. Old talk's room check, which looked further, found it: Saadia at
+  the Bannered Mare "still had" #221 (aired twice of 3) while the starter
+  said she had nothing fresh to tell. Whiterun's commons had 25 live
+  rumours, most of the freshest aired 3 to 6 times. `PickTellings` now looks
+  through 32 before filtering, so their next untold one comes up.
 - **Why nothing was told.** Every ten minutes the log tallies the worker's
   checks and the reason each told nothing ("Gossip starter, last 10 min: 151
   checks, 0 told; nothing told: 116 paused, or a menu or dialogue is open;
@@ -1054,6 +1120,71 @@ the others a rumour names.
   actually held back for someone in earshot. Both need the right people
   together, and neither has come up; a fault there wouldn't show in play.
 
+#### Old talk
+
+*Built 2026-12-06, the user's idea.* Kept as world knowledge alone, the old
+quests (see Quest endings, Old news) were what a knowledge pack already does:
+people knew them if asked, and nobody brought them up. RumourEngine is for
+ordinary people talking. A flood of old events told as fresh talk would be
+wrong, and talk that is stale on arrival is never told. The user's answer:
+when nobody has anything better to talk about, people chat about the big
+events everyone knows.
+
+- **What:** a promoted rumour, kept as world knowledge, that the teller has
+  heard (as `get_rumourengine_heard` has it). Promotion already asks whether
+  people will still bring it up a year from now, so that's the pool, not
+  every retired rumour: what the lasting question judged forgettable stays
+  forgotten. The old quests join it, as do FactionEngine's war news and
+  memories that went round and stuck. Not one about the teller, and not to
+  someone it's about (the player excepted).
+- **When:** once nobody free in the room (the player's cell indoors, twice
+  earshot outdoors, on the player's floor either way) has anything left they'd tell: each has told theirs, or
+  it's talked to death (`delivery.airings_until_stale`), about them, or a
+  secret they'd keep. What only waits behind someone else's telling still
+  counts as left (the user: not just nothing off cooldown). Someone busy, a
+  bard mid-song or someone talking with the player, doesn't hold the room
+  back. Then any gossip in earshot (`starter.min_teller_score`) may start
+  it, at a chance each check set as a minute's (`starter.old_talk_chance`,
+  0.1); the room is only looked over when the chance comes up. In a busy town
+  there's nearly always something left, so it shows most in quiet places.
+  *First built per gossip, on the same day:* old talk waited while anything
+  was going round the teller's own mills that wasn't talked to death. At the
+  Bannered Mare two gossips had each told the one rumour (#222, aired twice
+  of 3) and neither would tell it again, so both stayed quiet for ten
+  minutes, neither telling nor moving on. The user's fix: move on once
+  everyone free nearby has exhausted what they'd tell; scanning the room is a
+  few more of the lookups each check already makes. In the next test it
+  still never spoke, with three gossips in earshot and nothing left between
+  them: the whole cell counted, upstairs included, and someone up there who
+  could never start a telling the player would hear held the room. The room
+  is the player's floor now, as the starter's own "same floor" is.
+- **Not the same one again** in the teller's mills for
+  `starter.old_talk_hours` (48 game hours), this session. With two old items
+  on the user's save, that's what keeps it from repeating itself.
+- **Framed as old:** "X turns to Y to talk over some old news, something
+  everyone already knows and still brings up now and then, not news to
+  either of them." and then the entry, "Old news from …, talked about across
+  Skyrim: …". It's not news to the listener either, so who has heard it
+  doesn't choose them: the nearest does.
+- **More to choose from:** `promote.lasting` went from 0.4 to 0.35 the same
+  day. Read again with the player's setting, Jev put a murdered Jarl at 0.39,
+  which 0.4 would have lost; 0.35 keeps every yardstick and none of the
+  war's marches (0.33 at most). Still to try if it's too little: local
+  promoted knowledge (a rumour that stayed in one hold), which promotion
+  doesn't keep now (`promote.min_reach`).
+- The tally adds up, over its ten minutes, how often old talk's chance came
+  up and what kept it from being told each time: who in the room still had
+  which rumour to tell and how far off, or that the gossips had heard no old
+  news, had only old news talked over lately, or had nobody close. (The
+  detail it already gave was the last check's only, which hid this.)
+- **In play (2026-12-06), on the third try:** after the restart with the
+  floor rule and the `PickTellings` fix, Saadia passed on #212 and #204,
+  older talk the fix uncovered, and Jon Battle-Born #221. Then, with nothing
+  left on the floor, Jon talked over #132, the declaration of war, with
+  Hulda: "Remember when that war talk first went round? I still think it's
+  all a fool's game, dragons falling out of the sky and we're still
+  butchering each other over who gets to rule." Told as old talk, as meant.
+
 ### Lifecycle
 
 - **Freshness:** a rumour is fresh in a mill for `fresh(r,h)` game days,
@@ -1087,7 +1218,7 @@ the others a rumour names.
     having reached at least `promote.min_reach` (0.25) of the mills' people,
     is a candidate. `decisions/rumourengine/lasting` asks, of its first
     telling, whether ordinary people across Skyrim will still bring it up a
-    year from now, as a noul. At `promote.lasting` (0.4) or more it is kept.
+    year from now, as a noul. At `promote.lasting` (0.35; 0.4 until 2026-12-06) or more it is kept.
     It is tuned on Jev 1.14 (`typesafe/jev-1.14`), the decision model most
     players will have (the user, 2026-11-20). On the save: the declaration of
     war 0.78; Ulfric's proclamations 0.32 at most; the war's skirmishes and
@@ -1339,7 +1470,7 @@ ones:
 - `tell_player`, `tell_party`
 - `settle.hours` (24), `settle.max_days` (3), `settle.follower_harvest_max` (6)
 - `airings_until_stale`
-- `promote.enabled`, `promote.min_reach` (0.25), `promote.lasting` (0.4),
+- `promote.enabled`, `promote.min_reach` (0.25), `promote.lasting` (0.35),
   `promote.notability` (0.8, without a decision provider), and the
   `rumour_settle` variant for its model
 - `quests.enabled`, `quests.heard` (0.5), `quests.notability` (0.7, without

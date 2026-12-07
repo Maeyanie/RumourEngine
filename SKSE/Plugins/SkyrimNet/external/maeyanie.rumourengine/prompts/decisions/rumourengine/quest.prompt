@@ -20,6 +20,11 @@
      Kev-4B     (kev:4b-q8_0) squeezes every answer into 0.2 to 0.65; about 0.45, poorly: at 0.5
                 it tells 5 wide, 8 local and 1 private ending, at 0.4 11 private ones.
 
+   Old news (quests.old_news) asks the same of quests finished before RumourEngine saw them end, and
+   tells those with far >= quests.old_news_far (0.5) as news across Skyrim. On the same 60 on Jev
+   (2026-12-06), 0.5 takes MQ104 0.56, MQ105 0.52, MQ305 0.90, both CWObj endings, DB05 0.78, DB11
+   0.80 and MG08 0.62, and nothing local.
+
    Context: quest_text, journal_text. A criterion is exactly one line. #}
 [ state setting ]
 {{ render_template("submodules\\system_head\\0010_setting") }}

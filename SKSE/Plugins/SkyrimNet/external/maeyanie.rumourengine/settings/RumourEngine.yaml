@@ -141,6 +141,24 @@ schema:
       max: 1.0
       category: "Gossip"
 
+    - name: "Chance of old talk, a minute"
+      path: "starter.old_talk_chance"
+      type: "float"
+      description: "Once nobody free nearby has anything left to tell (they've told it, it's talked to death, or it's about them), the chance each minute (0 to 1) that a gossip talks over old news instead: something kept as world knowledge that everyone knows, such as the war breaking out or a dragon slain at the gates. It's told as old news, not as news. 0 turns old talk off."
+      defaultValue: 0.1
+      min: 0.0
+      max: 1.0
+      category: "Gossip"
+
+    - name: "Game hours before old news comes up again"
+      path: "starter.old_talk_hours"
+      type: "float"
+      description: "After people somewhere have talked over a piece of old news, how many game hours before they bring the same one up again. Until there's more old news to choose from, a long wait keeps them from repeating themselves."
+      defaultValue: 48
+      min: 1
+      max: 720
+      category: "Gossip"
+
     - name: "Read bios for gossip scores"
       path: "gossip.rate_bios"
       type: "bool"
@@ -468,8 +486,8 @@ schema:
     - name: "How lasting it must be"
       path: "promote.lasting"
       type: "float"
-      description: "How sure the decision model must be (0 to 1) that people across Skyrim will still bring a rumour up a year from now. Models read this differently, so set it for yours. Tuned on Jev 1.14 (typesafe/jev-1.14), where 0.4 keeps a declaration of war (0.78), a dragon slain at a city's gates (0.69), the Harbinger of the Companions killed (0.47) and a Jarl murdered (0.44), but not a war's skirmishes, proclamations or guild errands (0.35 or less) or anyone's flings, fights and sales (under 0.15). On d3 (d3:4b, huggingface.co/vllm-sr/d3-mini), which reads higher and less cleanly, about 0.75 does the same (war 0.88, a Jarl murdered 0.85, a dragon slain 0.74, but necromancers in a barrow 0.73). On Kev-4B (kev:4b-q8_0, SkyrimNet MultiProxy's default), about 0.6 keeps the war (0.84), Alduin's return (0.76) and a dragon slain (0.6 to 0.7), with some proclamations and letters between factions (up to 0.67) besides; a Jarl murdered (0.49) scores no higher than those letters, so Kev can't keep it alone. Lower keeps more."
-      defaultValue: 0.4
+      description: "How sure the decision model must be (0 to 1) that people across Skyrim will still bring a rumour up a year from now. Models read this differently, so set it for yours. Tuned on Jev 1.14 (typesafe/jev-1.14), where 0.35 keeps a declaration of war (0.80), a dragon slain at a city's gates (0.62), the Harbinger of the Companions killed (0.49) and a Jarl murdered (0.39), but not a war's marches, proclamations or guild errands (0.33 or less) or anyone's flings, fights and sales (under 0.15); read again 2026-12-06, when 0.4 would have lost the murdered Jarl. What is kept is also what people bring up as old talk. On d3 (d3:4b, huggingface.co/vllm-sr/d3-mini), which reads higher and less cleanly, about 0.75 does the same (war 0.88, a Jarl murdered 0.85, a dragon slain 0.74, but necromancers in a barrow 0.73). On Kev-4B (kev:4b-q8_0, SkyrimNet MultiProxy's default), about 0.6 keeps the war (0.84), Alduin's return (0.76) and a dragon slain (0.6 to 0.7), with some proclamations and letters between factions (up to 0.67) besides; a Jarl murdered (0.49) scores no higher than those letters, so Kev can't keep it alone. Lower keeps more."
+      defaultValue: 0.35
       min: 0.0
       max: 1.0
       category: "World knowledge"
@@ -495,7 +513,7 @@ schema:
     - name: "Rumours of quest endings"
       path: "quests.enabled"
       type: "bool"
-      description: "When one of the player's quests ends and word of how it ended would get out, such as Dawnstar freed of its nightmares or the Butcher of Windhelm caught, it becomes a rumour where the player is. The decision model judges which endings people would hear of, and how far the news goes, from the quest's journal; quests.ini says always or never for a quest. Quests finished before RumourEngine saw them end are never told."
+      description: "When one of the player's quests ends and word of how it ended would get out, such as Dawnstar freed of its nightmares or the Butcher of Windhelm caught, it becomes a rumour where the player is. The decision model judges which endings people would hear of, and how far the news goes, from the quest's journal; quests.ini says always or never for a quest. Quests finished before RumourEngine saw them end aren't told as fresh talk; the biggest of them can be told as old news (below)."
       defaultValue: true
       category: "Quest endings"
 
@@ -515,6 +533,31 @@ schema:
       defaultValue: 0.7
       min: 0.0
       max: 1.0
+      category: "Quest endings"
+
+    - name: "Old news of quests finished before"
+      path: "quests.old_news"
+      type: "bool"
+      description: "Added to a playthrough under way, RumourEngine finds quests already finished, and couldn't see how they ended. With this on, it asks the decision model how far word of each went, and the ones that were news across Skyrim (dragons back, the war won, the Emperor killed) become world knowledge for everyone: \"Old news, talked about across Skyrim\", with no date, since when they happened isn't known, and gossips with nothing fresher talk them over now and then (old talk, under Gossip). Deeds done in secret are told by what came of them, not by who did it. It needs a decision model, and promotion to world knowledge on. Off by default."
+      defaultValue: false
+      category: "Quest endings"
+
+    - name: "How sure that other holds heard"
+      path: "quests.old_news_far"
+      type: "float"
+      description: "How sure the decision model must be (0 to 1) that people in other holds heard how a quest ended, for it to be old news. Tuned on Jev 1.14 with 60 vanilla endings: 0.5 takes eight, all news across Skyrim (both last battles of the war, the Emperor's and his cousin's assassinations, the dragon at Whiterun, the Greybeards' summons, Alduin's defeat, the Eye of Magnus); 0.6 loses the dragon and the summons, and 0.45 starts taking local ones. Higher tells fewer."
+      defaultValue: 0.5
+      min: 0.0
+      max: 1.0
+      category: "Quest endings"
+
+    - name: "Most quests told as old news"
+      path: "quests.old_news_max"
+      type: "int"
+      description: "At most this many quests are told as old news on a save, the news that travelled furthest first. Raising it later tells the next ones."
+      defaultValue: 5
+      min: 0
+      max: 50
       category: "Quest endings"
 
     - name: "Log every mill"

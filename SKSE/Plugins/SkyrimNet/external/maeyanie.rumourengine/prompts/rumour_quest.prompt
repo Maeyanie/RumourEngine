@@ -6,13 +6,37 @@ ended would pass it on. Every later retelling starts from this, so what
 happened is stated plainly; drift is the retellings' job. Built by
 Quests::Tell in the DLL, which seeds the answer where the player is.
 
+With questOld, old news instead (quests.old_news): a quest the save had
+finished before RumourEngine saw it end, which the decision model judged news
+across Skyrim. The answer is what everyone knows of it by now, kept as world
+knowledge as it is ("Old news, talked about across Skyrim: ..."), so it is
+written as settled common knowledge, with no date (nobody knows when it
+happened) and without anything done in secret pinned on the player: a quest
+like Bound Until Death is known for the death, not for who did it.
+
 Context: questName ("Waking Nightmare (a Daedric quest)"), questJournal (the
 player's own journal of it, first person: how it began, "...", how it ended),
 questPlayer ("<their name>, a Breton man"), questPlace ("Nightcaller Temple, in the
-Pale").
+Pale"; empty for old news), questOld (true for old news).
 ============================================================================ #}
 {% if questJournal and questJournal != "" %}
 [ system ]
+{% if questOld %}
+You turn one of the player's deeds, finished some time ago, into what ordinary people across Skyrim know of it by now: old news that everyone has heard.
+
+{{ render_template("submodules\\system_head\\0010_setting") }}
+
+You are given the player, the quest, and the player's own journal of it, in the first person: how it began and how it ended.
+
+Write what is common knowledge about it across Skyrim: third person, one to three plain sentences. What happened, and what came of it.
+- Only what people everywhere would know: the outcome, and what anyone could see or hear of it. Leave out how it was done, private conversations, rewards, and anything only those involved could know.
+- The player is the "I" of the journal. Name them (by their name or by what they are, such as "a Breton woman", not both) only for what they did openly and are known for: the Dragonborn, the Arch-Mage, the one who led an army. What was done in secret, a killing, a theft, a plot, is known only by what came of it: someone died, something went missing. Who did it is not known.
+- Keep it true to the journal. Don't add deaths, magic, dragons, outcomes or reasons that aren't there.
+- No dates and no "recently" or "last month": nobody knows when it happened.
+- No "I heard" or "they say", no quotation marks, no commentary.
+
+Answer with the account only.
+{% else %}
 You turn how one of the player's deeds ended into the talk that goes round once word of it gets out: the first version of a rumour, before anyone else has retold it.
 
 {{ render_template("submodules\\system_head\\0010_setting") }}
@@ -27,12 +51,15 @@ Write what people near where it ended would first say about it: third person, on
 - No "I heard" or "they say", no quotation marks, no commentary.
 
 Answer with the telling only.
+{% endif %}
 [ end system ]
 
 [ user ]
 The player: {{ questPlayer }}
 The quest: {{ questName }}
+{% if not questOld %}
 Where it ended: {{ questPlace }}
+{% endif %}
 
 Their journal:
 {{ questJournal }}

@@ -52,6 +52,11 @@ namespace RumourEngine::Settings {
     /** Gossip score from which someone doesn't mind passing on talk about a person sitting at the
      *  same table; below it they may hold back while that person could overhear. */
     double SameTableScore();
+    /** Chance a minute (0 to 1) that a gossip with nothing going round brings up old news: a
+     *  promoted rumour everyone knows (ADR-001, "Old talk"). 0 turns it off. */
+    double OldTalkChance();
+    /** Game hours before the same old news comes up again among the same people. */
+    double OldTalkHours();
 
     TellWhere TellPlayer();
     TellWhere TellParty();
@@ -182,4 +187,14 @@ namespace RumourEngine::Settings {
 
     /** Without a decision model: the notability of the endings quests.ini says always. */
     double QuestsNotability();
+
+    /** Tell the big quests a save had finished before RumourEngine saw them end, as old news
+     *  across Skyrim: world knowledge with no date. */
+    bool QuestsOldNews();
+
+    /** How sure the decision model must be (0 to 1) that other holds heard of such a quest. */
+    double QuestsOldNewsFar();
+
+    /** At most this many quests told as old news on a save. */
+    int QuestsOldNewsMax();
 }

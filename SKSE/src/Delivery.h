@@ -3,6 +3,8 @@
 #include "Mills.h"
 #include "Rumours.h"
 
+#include <functional>
+
 // What NPCs know of the talk, in their prompts (ADR-001, "Delivery"):
 //   get_rumourengine_talk(actorUUID)  the bio's "## Local talk" block
 //   get_rumourengine_news(actorUUID)  the GameMaster's "Also keen to pass on" line, gossips only
@@ -48,6 +50,11 @@ namespace RumourEngine::Delivery {
     std::optional<Rumours::Heard> PickTelling(RE::Actor* actor, double now);
     /** The same, in order: what they'd tell first, then what next if that can't be told here. */
     std::vector<Rumours::Heard> PickTellings(RE::Actor* actor, double now, std::size_t max = 4);
+
+    /** Something they'd still tell, by id (0 if nothing): what PickTellings would offer, less what `toldIt` says they've
+     *  passed on already, and counting what only waits behind someone else's telling. Once nobody
+     *  free nearby has anything left, a gossip may bring up old news (ADR-001, "Old talk"). */
+    std::int32_t LeftToTell(RE::Actor* actor, double now, const std::function<bool(std::int32_t)>& toldIt);
 
     /** The mill's place for prompts: "Whiterun", "the East Empire Company". */
     std::string PlaceOf(const std::string& mill);

@@ -24,7 +24,9 @@ garbled version, and passes it on to the player.
   far: Dawnstar freed of its nightmares is talk in the Pale, the Emperor
   assassinated is news everywhere, a Thieves Guild job stays with the guild.
   What would get out becomes a rumour where you are. Quests you had finished
-  before installing RumourEngine are never told.
+  before installing RumourEngine aren't told as fresh talk, but with
+  `quests.old_news` on, the ones that were news across Skyrim become old news
+  everyone knows, and people talk them over: dragons back, the war won.
 - **Spreading.** Rumours hop between mills along roads, carriage routes,
   ships and shared members, faster the more notable they are. Each mill's
   version is retold from the one it came from, by a cheap model, when someone
@@ -42,6 +44,8 @@ garbled version, and passes it on to the player.
   is. The biggest news, the kind people still bring up a year later, is kept
   as SkyrimNet world knowledge for those it reached: a war breaking out, a
   Jarl murdered, a dragon slain at a city's gates.
+- **Old talk.** Once everyone nearby has told what they had, gossips now and
+  then talk over that old news instead, as something everyone already knows.
 - **Followers and moves.** The party belongs to no mill while it travels. A
   dismissed follower joins the mills of wherever they settle, and their
   stories from the road get told there. Those who were with you when a quest
@@ -96,14 +100,16 @@ Install it with your mod manager. Then:
 - **The decision model:** one screening request per person with new
   memories at each harvest, one bio reading per named NPC (and again when
   their bio changes), one question per quest that ends, and one per rumour
-  that might be kept as world knowledge.
+  that might be kept as world knowledge. With old news on, one question per
+  quest finished before RumourEngine, once.
 - **`rumour_screen`:** if no Decision model is configured in SkyrimNet's settings,
   this model is used instead. If you have a Decision model (highly recommended)
   this never gets used.
 - **`rumour_seed`:** one call per harvest that accepted anything, a few times
   a game day at most.
 - **`rumour_quest`:** one call per quest ending that word of would get out, a
-  few times a game week at most.
+  few times a game week at most, and with old news on, one per quest told as
+  old news (5 at most, once).
 - **`rumour_retell`:** one call per rumour and town, when the player arrives
   somewhere the talk has got to. It is meant for a small, cheap model; GLM 5.3
   Flash is the tested default.

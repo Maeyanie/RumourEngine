@@ -278,7 +278,11 @@ namespace RumourEngine::Delivery {
         // them. Their own story may well be about themselves. A story someone else has just told
         // waits its turn, and one told often enough in the player's hearing is still known but no
         // longer pressed on anyone.
-        for (auto& h : Rumours::FirstHand(mills, self, selfBase, now, 4)) {
+        // The whole of what they know, filtered, then capped: asked for only the freshest few, a gossip
+        // whose freshest eight had all been told to death had nothing to tell, with older talk still
+        // fresh and untold behind them (seen at the Bannered Mare, 2026-12-06).
+        constexpr std::size_t kLook = 32;
+        for (auto& h : Rumours::FirstHand(mills, self, selfBase, now, kLook)) {
             if (Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
             // A witness it is about leaves the telling to the one whose story it is. Some would talk,
             // but which can't be told, and someone who talks when they shouldn't is the more jarring.
@@ -287,7 +291,7 @@ namespace RumourEngine::Delivery {
             if (out.size() >= max) return out;
         }
         if (gossip < Settings::MinTellerScore()) return out;
-        for (auto& h : Rumours::InMills(mills, self, selfBase, now, 8)) {
+        for (auto& h : Rumours::InMills(mills, self, selfBase, now, kLook)) {
             // Nobody gossips about themselves.
             if (h.aboutThem || Rumours::AiredByOtherRecently(h.id, self) || kept(h) || (limit > 0 && h.airings >= limit)) continue;
             if (std::any_of(out.begin(), out.end(), [&](const Rumours::Heard& o) { return o.id == h.id; })) continue;
@@ -295,6 +299,31 @@ namespace RumourEngine::Delivery {
             if (out.size() >= max) return out;
         }
         return out;
+    }
+
+    std::int32_t LeftToTell(RE::Actor* actor, double now, const std::function<bool(std::int32_t)>& toldIt) {
+        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor)) return 0;
+        auto set = Mills::Current();
+        if (!set) return 0;
+        const double     gossip = GossipScore(actor);
+        const auto       mills = set->MillsFor(actor);
+        const auto*      base = actor->GetActorBase();
+        const RE::FormID self = actor->GetFormID(), selfBase = base ? base->GetFormID() : 0;
+        const int        limit = Settings::AiringsUntilStale();
+        // As PickTellings, but someone else's telling just now only makes it wait.
+        auto kept = [&](const Rumours::Heard& h) {
+            const double keep = std::max(h.secrecy, set->SecrecyOf(h.mill));
+            return keep > 0.0 && gossip <= keep;
+        };
+        auto spent = [&](const Rumours::Heard& h) { return kept(h) || (limit > 0 && h.airings >= limit) || toldIt(h.id); };
+        for (const auto& h : Rumours::FirstHand(mills, self, selfBase, now, 32)) {
+            if (!spent(h) && !(h.aboutThem && !h.own)) return h.id;
+        }
+        if (gossip < Settings::MinTellerScore()) return 0;
+        for (const auto& h : Rumours::InMills(mills, self, selfBase, now, 32)) {
+            if (!spent(h) && !h.aboutThem) return h.id;
+        }
+        return 0;
     }
 
     /** The bio's line for what they'd tell next. Every turn sees it, so it says when: "given the

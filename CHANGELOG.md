@@ -20,6 +20,10 @@
 - **Something else to tell.** A gossip whose first item had already been told,
   or had nobody close it could go to, said nothing until that item went stale.
   Now they try their next, which the narration names.
+- **Older talk isn't skipped.** A gossip only looked at their eight freshest
+  rumours, so in a busy town, once those had been told until people stopped
+  raising them, they went quiet with fresh, untold talk still behind them.
+  They look further now.
 - **Why nothing was told.** Every ten minutes the log tallies the starter's
   checks and why each told nothing: paused, combat, someone spoke, the
   player's conversation, nobody near, or, for the gossips in earshot, not a
@@ -39,6 +43,32 @@
   `harvest.same_happening_hours` (half an hour) of each other, by people with
   a group in common, now become one rumour when they were together: either
   memory names the other person, or both name someone besides the player.
+
+- **Old talk.** Once nobody free nearby has anything left to tell (they've
+  told it, it's talked to death, or it's about them), gossips now and then
+  talk over old news instead: something kept as world knowledge, the war
+  breaking out or a dragon slain at the gates, told as what everyone already
+  knows rather than as news. Someone busy, like a bard mid-song, doesn't hold
+  the room back. It shows most in quiet places; a busy town nearly always
+  has something fresher. "Chance of old talk, a
+  minute" (`starter.old_talk_chance`, 0.1) and "Game hours before old news
+  comes up again" (`starter.old_talk_hours`, 48) are under Gossip.
+- **A little more is kept as world knowledge.** `promote.lasting` is 0.35
+  now (was 0.4): read again on Jev, a murdered Jarl came out at 0.39, and
+  0.4 would have forgotten it. A slider you've set yourself keeps its value.
+
+- **Old news of what you'd done before.** Added to a playthrough under way,
+  RumourEngine never told the quests you'd already finished, so nobody spoke
+  of dragons being back while yesterday's errands went round
+  ([#1](https://github.com/Maeyanie/RumourEngine/issues/1)). With "Old news of
+  quests finished before" on (`quests.old_news`, off by default), the decision
+  model judges how far word of each went, and the ones that were news across
+  Skyrim become world knowledge everyone has: "Old news, talked about across
+  Skyrim", with no date, since when isn't known, and old talk for gossips
+  with nothing fresher. Deeds done in secret are
+  told by what came of them, not by who did it. At most 5
+  (`quests.old_news_max`), the biggest first; `quests.old_news_far` (0.5)
+  sets how wide the news must have gone.
 
 - **What was said in private stays mostly private.** Half the talk going
   round could be people repeating what you'd said to them alone, which made

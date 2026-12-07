@@ -1956,10 +1956,11 @@ namespace RumourEngine::Rumours {
             p.notability = r.notability;
             p.created = r.created;
             p.allHolds = allHolds;
+            p.oldNews = std::find(r.topics.begin(), r.topics.end(), "old_news") != r.topics.end();
             for (auto h : HoldsReached(r, set.get(), r.promoted)) {
                 if (auto n = set->holdNames.find(h); n != set->holdNames.end() && !n->second.empty()) p.holds.push_back(n->second);
             }
-            if (r.promotedText.empty() && r.lasting >= 0.0) {
+            if (r.promotedText.empty() && r.lasting >= 0.0 && !p.oldNews) {
                 // The talk as it had settled: one telling from each hold (or guild, or faction),
                 // the furthest travelled first.
                 std::vector<std::tuple<int, std::string, const std::string*>> found;
@@ -2075,6 +2076,35 @@ namespace RumourEngine::Rumours {
             if (heard) out += (out.empty() ? "|" : "") + std::to_string(id) + "|";
         }
         g_heardPromoted[formId] = { g_promotedVersion ^ outside, out };
+        return out;
+    }
+
+    std::vector<Old> OldNews(RE::FormID formId) {
+        std::vector<Old> out;
+        if (!formId) return out;
+        auto            set = Mills::Current();
+        const auto      mills = set ? set->MillsFor(formId) : std::vector<std::string>{};
+        const auto      key = ActorKey(formId);
+        const auto      who = ListenerOf(set.get(), formId, 0);
+        std::lock_guard lk(g_lock);
+        const double    now = Now();
+        for (const auto& [id, r] : g_promoted) {
+            if (r.promotedText.empty()) continue;
+            // Heard as HeardPromoted has it, so it's what their world knowledge holds.
+            bool heard = g_heard.contains({ id, key }) || CertainlyHeard(id, who);
+            for (std::size_t i = 0; !heard && i < mills.size(); ++i) {
+                auto p = r.mills.find(mills[i]);
+                heard = p != r.mills.end() && p->second.arrived <= now && HeardIn(r, mills[i], p->second, who, set.get(), now);
+            }
+            if (!heard) continue;
+            Old o;
+            o.id = id;
+            o.text = r.promotedText;
+            for (const auto& s : r.subjects) {
+                if (s.formId) o.subjects.push_back(s.formId);
+            }
+            out.push_back(std::move(o));
+        }
         return out;
     }
 

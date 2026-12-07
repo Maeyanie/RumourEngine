@@ -21,6 +21,7 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include <random>
 #include <set>
 #include <tuple>
 #include <unordered_set>
@@ -60,6 +61,14 @@ namespace RumourEngine::GossipStarter {
         // The same, for someone passed over as a listener because it's about them: logged once.
         std::set<std::tuple<RE::FormID, std::int32_t, RE::FormID, std::int64_t>> g_passedLogged;
         Clock::time_point                            g_nextAllowed{};
+        // Old talk: (promoted rumour, mill) -> the game day its people last talked it over. This session.
+        std::map<std::pair<std::int32_t, std::string>, double> g_oldAired;
+
+        /** 0 to 1, for old talk's chance and its choice. Any thread. */
+        double Roll() {
+            thread_local std::mt19937_64 rng{ std::random_device{}() };
+            return std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+        }
 
         bool CoolingDown() {
             std::lock_guard lk(g_lock);
@@ -72,6 +81,8 @@ namespace RumourEngine::GossipStarter {
         int                        g_whyChecks = 0, g_whyTold = 0;
         std::string                g_whyDetail;  // the last count of the gossips in earshot
         std::map<std::string, int> g_notFree;    // "Mikael (in a scene: BardSongs)" -> checks they weren't free in
+        int                        g_oldCame = 0;  // checks where old talk's chance came up
+        std::map<std::string, int> g_oldHeld;      // what kept it from being told then -> how often
         std::chrono::steady_clock::time_point g_whySince{};
         constexpr auto kWhyEvery = std::chrono::minutes(10);
 
@@ -93,12 +104,24 @@ namespace RumourEngine::GossipStarter {
                     notFree += fmt::format("{}{} in {} check(s)", notFree.empty() ? "" : ", ", busy[i].first, busy[i].second);
                 }
                 if (busy.size() > 6) notFree += fmt::format(", and {} more", busy.size() - 6);
-                logger::info("Gossip starter, last {} min: {} checks, {} told{}{}{}{}",
+                // Old talk, when its chance came up: what kept it from being told, the commonest first.
+                std::string old;
+                if (g_oldCame > 0) {
+                    std::vector<std::pair<std::string, int>> held(g_oldHeld.begin(), g_oldHeld.end());
+                    std::stable_sort(held.begin(), held.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                    for (std::size_t i = 0; i < held.size() && i < 6; ++i) {
+                        old += fmt::format("{}{} in {}", old.empty() ? ": " : ", ", held[i].first, held[i].second);
+                    }
+                    old = fmt::format("; old talk came up {} time(s){}", g_oldCame, old);
+                }
+                logger::info("Gossip starter, last {} min: {} checks, {} told{}{}{}{}{}",
                              std::chrono::duration_cast<std::chrono::minutes>(now - g_whySince).count(), g_whyChecks, g_whyTold,
                              text.empty() ? "" : "; nothing told: ", text,
                              g_whyDetail.empty() ? std::string() : "; last time gossips were in earshot: " + g_whyDetail,
-                             notFree.empty() ? std::string() : "; gossips in earshot who weren't free: " + notFree);
+                             notFree.empty() ? std::string() : "; gossips in earshot who weren't free: " + notFree, old);
             }
+            g_oldCame = 0;
+            g_oldHeld.clear();
             g_notFree.clear();
             g_whyCounts.clear();
             g_whyChecks = g_whyTold = 0;
@@ -119,6 +142,13 @@ namespace RumourEngine::GossipStarter {
         void NotFree(const std::string& who) {
             std::lock_guard lk(g_whyLock);
             ++g_notFree[who];
+        }
+
+        /** Old talk's chance came up on this check; `held` is what kept it from being told, or empty. Any thread. */
+        void OldCame(const std::string& held) {
+            std::lock_guard lk(g_whyLock);
+            ++g_oldCame;
+            if (!held.empty()) ++g_oldHeld[held];
         }
 
         /** Count a check that started a telling. Any thread. */
@@ -398,14 +428,16 @@ namespace RumourEngine::GossipStarter {
             const auto hour = static_cast<std::int64_t>(std::floor(now * 24.0));
 
             int inEarshot = 0, notGossips = 0, nothingToTell = 0, alreadyTold = 0, noListener = 0, heldBack = 0, onlySubjects = 0;
+            std::vector<const Near*> quiet;  // the gossips in earshot: old talk's tellers, if it comes to that
             for (const auto& g : nearby) {
                 if (g.toPlayer > kEarshot) break;  // sorted: nobody further is in earshot
                 if (g.party) continue;             // the party is in no mill
                 ++inEarshot;
                 const double tellerGossip = Delivery::GossipScore(g.actor);
                 const auto picks = Delivery::PickTellings(g.actor, now);
+                if (tellerGossip >= Settings::MinTellerScore()) quiet.push_back(&g);
                 if (picks.empty()) {
-                    ++(Delivery::GossipScore(g.actor) < Settings::MinTellerScore() ? notGossips : nothingToTell);
+                    ++(tellerGossip >= Settings::MinTellerScore() ? nothingToTell : notGossips);
                     continue;
                 }
                 // Their first item may not be tellable here (told already, or nobody close it may go
@@ -598,15 +630,149 @@ namespace RumourEngine::GossipStarter {
                 }
                 if (outcome) ++*outcome;
             }
+            // Old talk: once nobody free in the room has anything left they'd tell (they've told it, it's
+            // talked to death, it's about them, or they'd keep it), now and then a gossip talks over old
+            // news everyone knows: a rumour kept as world knowledge, which they heard. Someone busy (a
+            // bard mid-song, someone talking with the player) doesn't hold the room back.
+            // starter.old_talk_chance is a minute's; the room is only looked over when it comes up.
+            std::string oldWhy;
+            auto        stillToTell = [&]() -> std::string {
+                const float roomReach = kEarshot * 2.0f;
+                auto*       lists = RE::ProcessLists::GetSingleton();
+                if (!lists) return {};
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (!a || !present(a.get()) || Delivery::InPlayersCompany(a.get())) continue;
+                    const auto pos = a->GetPosition();
+                    // The same floor: someone upstairs is in another room, and can't start a telling here.
+                    if (std::fabs(pos.z - playerPos.z) > kSameFloor) continue;
+                    if (!interior && pos.GetDistance(playerPos) > roomReach) continue;
+                    if (!busy(a.get()).empty() || Delivery::GossipScore(a.get()) < Settings::MinTellerScore()) continue;
+                    const RE::FormID who = a->GetFormID();
+                    const auto       left = Delivery::LeftToTell(a.get(), now, [&](std::int32_t id) {
+                        std::lock_guard lk(g_lock);
+                        return g_told.contains({ who, id });
+                    });
+                    if (left) {
+                        const auto n = NameOf(a.get());
+                        return fmt::format("{} still has rumour #{} to tell ({:.0f}u from the player)", n.empty() ? fmt::format("{:08X}", who) : n,
+                                           left, pos.GetDistance(playerPos));
+                    }
+                }
+                return {};
+            };
+            if (!quiet.empty() && Settings::OldTalkChance() > 0.0) {
+                const double perCheck = 1.0 - std::pow(1.0 - std::min(Settings::OldTalkChance(), 0.999), kPollMs / 60000.0);
+                if (Roll() < perCheck) {
+                    if (const auto holder = stillToTell(); !holder.empty()) {
+                        OldCame(holder);
+                        oldWhy = "; old talk came up, but " + holder;
+                    } else {
+                        const double coolDays = Settings::OldTalkHours() / 24.0;
+                        int          noOld = 0, lately = 0, nobody = 0;
+                        for (const Near* g : quiet) {
+                            const auto*      tb = g->actor->GetActorBase();
+                            const RE::FormID self = g->actor->GetFormID(), selfBase = tb ? tb->GetFormID() : 0;
+                            auto             about = [](const Rumours::Old& o, RE::Actor* a) {
+                                const auto* b = a->GetActorBase();
+                                return std::any_of(o.subjects.begin(), o.subjects.end(), [&](RE::FormID f) {
+                                    return f == a->GetFormID() || (b && f == b->GetFormID());
+                                });
+                            };
+                            const auto mills = set->MillsFor(g->actor);
+                            const auto olds = Rumours::OldNews(self);
+                            if (olds.empty()) {
+                                ++noOld;
+                                continue;
+                            }
+                            // Not about themselves, and not what their people talked over lately.
+                            std::vector<const Rumours::Old*> fit;
+                            {
+                                std::lock_guard lk(g_lock);
+                                for (const auto& o : olds) {
+                                    if (std::find(o.subjects.begin(), o.subjects.end(), self) != o.subjects.end() ||
+                                        (selfBase && std::find(o.subjects.begin(), o.subjects.end(), selfBase) != o.subjects.end())) {
+                                        continue;
+                                    }
+                                    const bool recent = std::any_of(mills.begin(), mills.end(), [&](const std::string& m) {
+                                        auto it = g_oldAired.find({ o.id, m });
+                                        return it != g_oldAired.end() && now - it->second < coolDays;
+                                    });
+                                    if (!recent) fit.push_back(&o);
+                                }
+                            }
+                            if (fit.empty()) {
+                                ++lately;
+                                continue;
+                            }
+                            const auto* o = fit[std::min(fit.size() - 1, static_cast<std::size_t>(Roll() * fit.size()))];
+                            // Whom with: whoever is closest, but not someone it's about (the player excepted).
+                            RE::Actor* listener = nullptr;
+                            float      best = kCloseEnough;
+                            auto       consider = [&](RE::Actor* l, const RE::NiPoint3& pos) {
+                                if (std::fabs(pos.z - g->pos.z) > kSameFloor) return;
+                                const float d = pos.GetDistance(g->pos);
+                                if (d > best || (l != player && about(*o, l))) return;
+                                listener = l;
+                                best = d;
+                            };
+                            for (const auto& l : nearby) {
+                                if (l.actor == g->actor || (l.party && !mayTellParty)) continue;
+                                consider(l.actor, l.pos);
+                            }
+                            if (mayTellPlayer) consider(player, playerPos);
+                            const std::string gn = NameOf(g->actor);
+                            const std::string ln = listener ? NameOf(listener) : std::string();
+                            if (!listener || gn.empty() || ln.empty()) {
+                                ++nobody;
+                                continue;
+                            }
+                            const std::string narration = gn + " turns to " + ln +
+                                                          " to talk over some old news, something everyone already knows and still brings up now "
+                                                          "and then, not news to either of them. " +
+                                                          o->text;
+                            std::vector<RE::FormID> audience;
+                            std::vector<RE::FormID> earshot{ player->GetFormID() };
+                            const bool restrict = !mayTellParty && std::any_of(nearby.begin(), nearby.end(), [](auto& n) { return n.party; });
+                            for (const auto& n : nearby) {
+                                if (n.pos.GetDistance(g->pos) > kEarshot || (n.party && !mayTellParty)) continue;
+                                earshot.push_back(n.actor->GetFormID());
+                            }
+                            if (restrict) audience = earshot;
+                            const int id = SkyrimNet::RegisterEvent("direct_narration", narration, self, listener->GetFormID(), audience);
+                            CoolDown(Settings::StarterCooldownSeconds());
+                            OldCame("");
+                            if (id != 0) {
+                                Told();
+                                {
+                                    std::lock_guard lk(g_lock);
+                                    for (const auto& m : mills) g_oldAired[{ o->id, m }] = now;
+                                }
+                                logger::info("Gossip: {} ({:08X}) talks over old news, rumour #{}, with {} ({:08X}), {:.0f}u from the player; "
+                                             "nobody free nearby has anything left to tell: {}",
+                                             gn, self, o->id, ln, listener->GetFormID(), g->toPlayer, o->text.substr(0, 160));
+                            } else {
+                                Why("SkyrimNet refused the telling");
+                                logger::warn("Gossip: SkyrimNet stored nothing for '{}' -- event type disabled or filtered?", narration);
+                            }
+                            return;
+                        }
+                        oldWhy = fmt::format("; old talk came up, but {} had heard no old news, {} only old news their people talked over lately, "
+                                             "{} nobody close",
+                                             noOld, lately, nobody);
+                        OldCame(noOld ? "the gossips had heard no old news" : lately ? "only old news talked over lately" : "nobody close");
+                    }
+                }
+            }
             if (inEarshot == 0) {
                 Why("nobody outside the party within earshot of the player");
             } else {
                 Why("gossips in earshot, but none could tell",
                     fmt::format("{} within earshot: {} not gossips (below {:.2f}), {} gossips with nothing fresh to tell, "
                                 "{} had told theirs already, {} had nobody close to tell, {} had only people it's about or who were there close by, "
-                                "{} held back (someone it's about could overhear)",
+                                "{} held back (someone it's about could overhear){}",
                                 inEarshot, notGossips, Settings::MinTellerScore(), nothingToTell, alreadyTold, noListener, onlySubjects,
-                                heldBack));
+                                heldBack, oldWhy));
             }
         }
 
@@ -687,6 +853,7 @@ namespace RumourEngine::GossipStarter {
             g_told.clear();
             g_heldLogged.clear();
             g_passedLogged.clear();
+            g_oldAired.clear();
         }
         CoolDown(kSettleSeconds);
     }

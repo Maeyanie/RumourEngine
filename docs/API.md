@@ -448,14 +448,18 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   candidate for world knowledge if it reached at least `promote.min_reach`
   (a quarter) of the mills' people. SkyrimNet's decision model is then asked
   whether people will still talk of it in a year, and it is kept if the answer
-  is at least `promote.lasting` (0.4, tuned on Jev 1.14). Without a decision provider, a
+  is at least `promote.lasting` (0.35, tuned on Jev 1.14; 0.4 until after 1.2.0). Without a decision provider, a
   notability of `promote.notability` (0.8) or more decides instead. `always`
   keeps it without asking, `never` never keeps it. A rumour you retire
   yourself is kept only with `always`. What is kept is a world-knowledge entry
   for the people it had reached: "Old news from Evening Star of 4E 201, talked
   about across Skyrim:" and an account of what people came to know of it,
   written from how it was being told by then. Its condition is
-  `contains(get_rumourengine_heard(actorUUID), "|<id>|")`. FactionEngine's
+  `contains(get_rumourengine_heard(actorUUID), "|<id>|")`. A rumour with the
+  topic `"old_news"` (added after 1.2.0) is kept as its own text, with no
+  account written from its tellings and no date in the header ("Old news,
+  talked about across Skyrim:"): for news whose day isn't known, already
+  written as what people know. FactionEngine's
   marches all carry notability 0.9, so notability alone can't tell a war's
   outbreak from one more skirmish; the question can. Send `always` for the
   events you know are history, and `never` for those you keep track of
