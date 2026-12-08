@@ -92,6 +92,9 @@ Install it with your mod manager. Then:
    and the gossips, and `quests.ini` says which quests are always or never
    told. Other mods can patch them with `<Name>_mills.ini`,
    `<Name>_gossips.ini` and `<Name>_quests.ini` files beside them.
+   `oldnews.ini` takes old news, what people knew before the game began, from
+   `<Name>_oldnews.ini` files: the "Old Lore" download is one, from the
+   game's own books, and the file says how to write your own.
    Followers are recognised by the game's own follower markers. A follower
    mod that keeps its own faction instead, as Sofia does, needs a line in
    `mills.ini`'s `[Party]` section; Sofia's is there already.

@@ -53,6 +53,16 @@
   has something fresher. "Chance of old talk, a
   minute" (`starter.old_talk_chance`, 0.1) and "Game hours before old news
   comes up again" (`starter.old_talk_hours`, 48) are under Gossip.
+- **Old news from files, and "Old Lore".** What people already knew when the
+  game began can now be written in `<Name>_oldnews.ini` files, by place:
+  each is old news there from the start, kept as world knowledge for the
+  people there and talked over in their old talk. "RumourEngine - Old Lore",
+  a separate download, has thirteen from the game's own books: the Great
+  War, the Talos ban, the Markarth Incident, Torygg's death, the Red Year,
+  the Oblivion Crisis, and for their places the Gray Quarter, the Great
+  Collapse, the Wolf Queen, the Burning of King Olaf, Dragonsreach, Madanach
+  and the Thieves Guild's hard times. Taking a file away takes its old news
+  back out of the save.
 - **What a town remembers.** News that isn't remembered across Skyrim can
   now be kept for the towns where it was famous, if their people will still
   bring it up a year from now: a dragon at Falkreath's gates, a mill burned

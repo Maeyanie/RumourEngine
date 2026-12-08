@@ -29,6 +29,7 @@ set(SOURCES
     src/Rumours.cpp
     src/Delivery.cpp
     src/Gossip.cpp
+    src/OldNews.cpp
     src/Promote.cpp
     src/Quests.cpp
     src/GossipStarter.cpp

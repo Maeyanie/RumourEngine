@@ -2035,6 +2035,7 @@ namespace RumourEngine::Rumours {
             p.created = r.created;
             p.allHolds = allHolds;
             p.oldNews = std::find(r.topics.begin(), r.topics.end(), "old_news") != r.topics.end();
+            p.scopeLocal = r.scope == Scope::Local;
             p.local = r.keptLocal;
             const auto famous = FamousMills(r, set.get(), r.promoted);
             for (const auto& m : famous) {
@@ -2099,6 +2100,33 @@ namespace RumourEngine::Rumours {
         }
     }
 
+    bool Forget(const std::string& source, const std::string& key) {
+        const double    now = Now();
+        std::lock_guard lk(g_lock);
+        std::int32_t    id = 0;
+        Database::With([&](sqlite3* db) {
+            Stmt st(db, "SELECT id FROM rumours WHERE source = ? AND key = ?;");
+            st.Bind(1, source).Bind(2, key);
+            if (st.Row()) id = static_cast<std::int32_t>(st.I(0));
+        });
+        if (!id) return false;
+        g_byKey.erase({ source, key });
+        g_rumours.erase(id);
+        if (auto p = g_promoted.find(id); p != g_promoted.end()) {
+            if (p->second.knowledgeId) g_withdrawn.push_back(p->second.knowledgeId);
+            g_promoted.erase(p);
+        }
+        g_judged.erase(id);
+        ++g_promotedVersion;
+        Database::With([&](sqlite3* db) {
+            Stmt(db, "UPDATE rumours SET retired_time = COALESCE(retired_time, ?), promoted_time = NULL, promoted_text = NULL, "
+                     "promotion_id = NULL, lasting = NULL, kept_local = 0, lasting_here = NULL WHERE id = ?;")
+                .Bind(1, now).Bind(2, id).Run();
+        });
+        logger::info("Rumour #{} ({} {}) is taken back, and what people knew of it with it", id, source, key);
+        return true;
+    }
+
     std::vector<std::int32_t> Rejudge(double bar, std::size_t& kept, std::size_t& dropped) {
         std::vector<std::int32_t> withdrawn;
         kept = dropped = 0;
@@ -2110,7 +2138,8 @@ namespace RumourEngine::Rumours {
             if (!off && r.lastingHere >= bar - 1e-6) up.push_back(id);
         }
         for (const auto& [id, r] : g_promoted) {
-            if (r.keptLocal && (off || r.lastingHere < bar - 1e-6)) down.push_back(id);
+            // Only what was kept on the town question: old news kept because its caller said so stays.
+            if (r.keptLocal && r.lastingHere >= 0.0 && (off || r.lastingHere < bar - 1e-6)) down.push_back(id);
         }
         if (up.empty() && down.empty()) return withdrawn;
         Database::With([&](sqlite3* db) {

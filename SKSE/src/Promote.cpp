@@ -340,7 +340,8 @@ namespace RumourEngine::Promote {
                 continue;
             }
             if (p.lasting < 0.0 && p.promote == "always") {
-                Rumours::Decide(p.id, 1.0, -1.0, true);  // its caller said so
+                // Its caller said so. Old news that never left its places is kept for them, named so.
+                Rumours::Decide(p.id, 1.0, -1.0, true, p.oldNews && p.scopeLocal);
                 continue;
             }
             if (p.lasting < 0.0 && noRoute) {

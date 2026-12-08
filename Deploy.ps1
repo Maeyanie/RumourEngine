@@ -11,7 +11,9 @@
 
 param(
     [switch]$Build,
-    [string]$Target = "G:\MO2Data\SkyrimSE\mods\RumourEngine"
+    [string]$Target = "G:\MO2Data\SkyrimSE\mods\RumourEngine",
+    # The "Old Lore" download, its own mod: empty to leave it out.
+    [string]$LoreTarget = "G:\MO2Data\SkyrimSE\mods\RumourEngine - Old Lore"
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,6 +34,7 @@ $files = @(
     @{ From = "$Root\SKSE\Plugins\RumourEngine\mills.ini"; To = "SKSE\Plugins\RumourEngine\mills.ini" }
     @{ From = "$Root\SKSE\Plugins\RumourEngine\gossips.ini"; To = "SKSE\Plugins\RumourEngine\gossips.ini" }
     @{ From = "$Root\SKSE\Plugins\RumourEngine\quests.ini"; To = "SKSE\Plugins\RumourEngine\quests.ini" }
+    @{ From = "$Root\SKSE\Plugins\RumourEngine\oldnews.ini"; To = "SKSE\Plugins\RumourEngine\oldnews.ini" }
     @{ From = "$Root\LICENSE"; To = "RumourEngine-LICENSE.txt" }
 )
 $layer = "$Root\SKSE\Plugins\SkyrimNet"
@@ -82,5 +85,20 @@ foreach ($f in $files) {
         $failed++
     }
 }
+# The "Old Lore" download: its own mod folder, as players install it.
+if ($LoreTarget) {
+    $lore = "$Root\Extras\OldLore"
+    foreach ($f in Get-ChildItem $lore -Recurse -File) {
+        $rel = $f.FullName.Substring($lore.Length + 1)
+        $dest = Join-Path $LoreTarget $rel
+        if ((Test-Path $dest) -and (Get-FileHash $f.FullName).Hash -eq (Get-FileHash $dest).Hash) {
+            Write-Host "  --  $rel (Old Lore)" -ForegroundColor DarkGray
+            continue
+        }
+        New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+        Copy-Item $f.FullName $dest -Force
+        Write-Host "  ok  $rel (Old Lore)"
+    }
+}
 if ($failed) { exit 1 }
-Write-Host "Deployed to $Target" -ForegroundColor Green
+Write-Host "Deployed to $Target$(if ($LoreTarget) { " and $LoreTarget" })" -ForegroundColor Green

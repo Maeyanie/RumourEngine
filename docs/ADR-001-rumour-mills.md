@@ -775,6 +775,60 @@ makes them rumours. *Built 2026-11-21, the user's idea before 1.0.*
     lowering `quests.old_news_far` to 0.45 would tell Unbound across Skyrim.
     What has been told stays told.
 
+### Old news from files
+
+*Built 2026-12-07, the user's idea for 1.3.* What people already knew when the
+game began (a war, a disaster, a town's legend) never went round as talk, so
+nothing in the save could become old news of it. The user: a set of it from
+the lore as its own download, with merged files so other mods add theirs.
+
+- **`oldnews.ini` and `*_oldnews.ini`**, merged like `quests.ini`
+  (`OldNews.cpp`). One section per piece of old news: `where` (`Skyrim`, or
+  holds and towns: a hold by its name, else a town by its own, else a hold
+  named without "Hold"; a hold means its towns and their groups, never a
+  faction), `text` (what people there know, one line), optional `plugin`
+  (only while it's loaded) and `notability` (0.8 across Skyrim, 0.6 for a
+  place). For a place to tell it its own way, it gets its own section.
+- **Told like a quest's old news.** Each is a rumour keyed `lore:<section>`:
+  proclaimed for `Skyrim`, else `local` in the mills it names; `retell` off,
+  `happened` a month back and `fresh_days` 0.5, so it's stale on arrival and
+  never told as fresh talk; topics `old_news` and `lore`; `promote: always`.
+  It retires at the next sweep and is kept as world knowledge with no date.
+  Old news that never left its places is kept for them alone (`kept_local`,
+  header "talked about in Windhelm"), and the slider's re-judging leaves it
+  be: it wasn't kept on the town question.
+- **In step with the files, once a load.** Each entry's where, text and
+  notability are hashed into `meta` (`oldnews:<section>`); a changed entry
+  is sent again, which brings a retired rumour back as news and lets it be
+  kept afresh. An entry gone from every file, or whose plugin isn't loaded,
+  is taken back (`Rumours::Forget`): retired, no longer kept, its entry
+  removed. So uninstalling the download takes what it taught back out.
+- **Headers name the settlements, not the hold** (the user, 2026-12-08). An
+  entry kept for a hold reads "talked about in Ivarstead, Largashbur,
+  Merryfair Farm, Riften, Shor's Stone and Snow-Shod Farm", not "in the
+  Rift": its mills are the hold's settlements that have them, and "Whiterun
+  Hold" would promise a remote farm that never had it. Long, but exact about
+  who knows it.
+- **The "Old Lore" download** (`Extras/OldLore`, packaged as its own zip):
+  13 entries, kept to what the game's own books establish, paraphrased as
+  what ordinary people there know, each with its source beside it. Across
+  Skyrim: the Great War (The Great War), the Talos ban (The Talos Mistake,
+  Skyrim's Rule, Nords Arise!), the Markarth Incident (The Bear of Markarth,
+  the Thalmor dossier on Ulfric), Torygg's death (Nords Arise!), the Red Year
+  (The Reclamations, On the Great Collapse), the Oblivion Crisis. Places: the
+  Gray Quarter (Windhelm), the Great Collapse (Winterhold), the Wolf Queen
+  (Haafingar), the Burning of King Olaf (Solitude), Dragonsreach (Whiterun
+  Hold), Madanach in Cidhna Mine (the Reach), the Thieves Guild's hard times
+  (the Rift). UESP refused automated reading (403), so the books were read
+  from the masters with `tools/esm.py` and `lstrings.py`; where a book gives
+  no year (the Great Collapse) the entry gives none. RumourEngine itself ships
+  only the documented, empty `oldnews.ini`.
+- **In play (2026-12-07 to 08, an 11-hour soak):** all 13 told at the
+  first load and kept as world knowledge within 72 seconds, every place
+  found ("Whiterun Hold" as High Hrothgar, Riverwood, Rorikstead and
+  Whiterun). No warnings or errors all night. No old talk: wherever the
+  player was, someone still had fresh talk, which the user agreed was right.
+
 ### Writing: seeding and retelling
 
 The two LLM jobs use two variants, so each can have its own model and

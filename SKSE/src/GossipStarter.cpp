@@ -4,6 +4,7 @@
 #include "Gossip.h"
 #include "Harvest.h"
 #include "Mills.h"
+#include "OldNews.h"
 #include "Placements.h"
 #include "Promote.h"
 #include "Quests.h"
@@ -794,6 +795,7 @@ namespace RumourEngine::GossipStarter {
                     Gossip::Pump();
                     Promote::Pump();
                     Quests::Pump();
+                    OldNews::Pump();
                     if (++polls % kSweepEvery == 0) Rumours::Sweep(Rumours::Now());
                     auto* task = SKSE::GetTaskInterface();
                     if (!task) continue;

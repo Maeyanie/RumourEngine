@@ -235,6 +235,7 @@ namespace RumourEngine::Rumours {
         bool                     oldNews = false;  // topic "old_news": already settled, and when it happened isn't known
         std::vector<std::string> places;  // the towns where it was famous, by name (FamousMills)
         bool                     local = false;  // kept for those towns only
+        bool                     scopeLocal = false;  // its scope is local: it never left the mills it started in
     };
 
     /** The candidates still to be decided, and the promoted rumours with no world-knowledge entry yet. */
@@ -245,6 +246,10 @@ namespace RumourEngine::Rumours {
      *  `here` on the towns where it was famous (<0 if not asked), kept so promote.local_lasting
      *  can be moved later (Rejudge). */
     void Decide(std::int32_t id, double lasting, double here, bool keep, bool local = false);
+
+    /** Take back a rumour and what people knew of it: retired if live, and no longer kept as world
+     *  knowledge (its entry is removed with the others withdrawn). False if there's no such key. */
+    bool Forget(const std::string& source, const std::string& key);
 
     /** promote.local_lasting is now `bar` (it may have moved): keep for their towns those turned down
      *  whose answer on them reaches it, and stop keeping those kept locally that no longer do.

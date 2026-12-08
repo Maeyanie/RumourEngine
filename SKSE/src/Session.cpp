@@ -8,6 +8,7 @@
 #include "Mills.h"
 #include "Placements.h"
 #include "Promote.h"
+#include "OldNews.h"
 #include "Quests.h"
 #include "Rumours.h"
 #include "PluginScan.h"
@@ -217,6 +218,7 @@ namespace RumourEngine::Session {
             Gossip::Reset();
             Promote::Reset();
             Quests::Reset();
+            OldNews::Reset();
             Database::Close();
         }
         g_wake.notify_all();
@@ -246,6 +248,7 @@ namespace RumourEngine::Session {
         Gossip::Reset();
         Promote::Reset();
         Quests::Reset();
+        OldNews::Reset();
         if (auto* player = RE::PlayerCharacter::GetSingleton()) Retell::PlayerMoved(player->GetCurrentLocation());
 
         auto*        calendar = RE::Calendar::GetSingleton();
