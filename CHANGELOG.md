@@ -1,91 +1,6 @@
 # Changelog
 
-## Unreleased
-
-- **Gossip with a chatty party.** The gossip starter waits for 30 seconds of
-  quiet, and a party that chats among itself kept that from ever coming: on
-  one player's save nothing was told for six sessions. The party's own chatter
-  no longer counts: a line to nobody, to one another, or a remark to the
-  player that isn't an answer. A party member's line counts if the player
-  spoke in the minute before it, so a conversation with the player still
-  holds the starter off. Any line at all, the party's included, still holds
-  it off for 15 seconds, and nobody starts while the game says someone near
-  the player is speaking, so a telling isn't said over anyone. A bard's song
-  counts; setting the 15 seconds to 0 turns both off, and the log names who
-  was speaking.
-- **The quiet is yours to set.** The three waits are settings now, under
-  Gossip: seconds of quiet before a telling (`starter.quiet_seconds`, 30),
-  seconds after any line (`starter.speaking_seconds`, 15) and seconds after
-  you speak (`starter.player_quiet_seconds`, 60).
-- **Something else to tell.** A gossip whose first item had already been told,
-  or had nobody close it could go to, said nothing until that item went stale.
-  Now they try their next, which the narration names.
-- **Older talk isn't skipped.** A gossip only looked at their eight freshest
-  rumours, so in a busy town, once those had been told until people stopped
-  raising them, they went quiet with fresh, untold talk still behind them.
-  They look further now.
-- **Why nothing was told.** Every ten minutes the log tallies the starter's
-  checks and why each told nothing: paused, combat, someone spoke, the
-  player's conversation, nobody near, or, for the gossips in earshot, not a
-  gossip, nothing fresh, told already, or nobody close to tell.
-- **Time to tell it around.** You left the apothecary's, stopped at
-  Jorrvaskr, and at the Bannered Mare the innkeeper was already passing on
-  what the two of you had been doing, about three game hours later. A rumour
-  from someone's memories now goes round their people 6 game hours after it's
-  written (`harvest.delay_hours`), and spreads further from then. They can
-  tell it themselves from the start.
-- **The dead start no talk.** A memory from before someone died started talk
-  days later. `harvest.skip_dead` (on) leaves out the memories of the dead,
-  and a settled follower's time away once they've died.
-- **One happening, one rumour.** SkyrimNet doesn't always link two people's
-  memories of one happening: seven witnesses of one fight became seven
-  rumours, and two followers' evening at an inn two. Memories formed within
-  `harvest.same_happening_hours` (half an hour) of each other, by people with
-  a group in common, now become one rumour when they were together: either
-  memory names the other person, or both name someone besides the player.
-
-- **Old talk.** Once nobody free nearby has anything left to tell (they've
-  told it, it's talked to death, or it's about them), gossips now and then
-  talk over old news instead: something kept as world knowledge, the war
-  breaking out or a dragon slain at the gates, told as what everyone already
-  knows rather than as news. Someone busy, like a bard mid-song, doesn't hold
-  the room back. It shows most in quiet places; a busy town nearly always
-  has something fresher. "Chance of old talk, a
-  minute" (`starter.old_talk_chance`, 0.1) and "Game hours before old news
-  comes up again" (`starter.old_talk_hours`, 48) are under Gossip.
-- **Old news from files, and "Old Lore".** What people already knew when the
-  game began can now be written in `<Name>_oldnews.ini` files, by place:
-  each is old news there from the start, kept as world knowledge for the
-  people there and talked over in their old talk. "RumourEngine - Old Lore",
-  a separate download, has thirteen from the game's own books: the Great
-  War, the Talos ban, the Markarth Incident, Torygg's death, the Red Year,
-  the Oblivion Crisis, and for their places the Gray Quarter, the Great
-  Collapse, the Wolf Queen, the Burning of King Olaf, Dragonsreach, Madanach
-  and the Thieves Guild's hard times. Taking a file away takes its old news
-  back out of the save.
-- **What a town remembers.** News that isn't remembered across Skyrim can
-  now be kept for the towns where it was famous, if their people will still
-  bring it up a year from now: a dragon at Falkreath's gates, a mill burned
-  down, a killing that starts a feud. Only the people there know it as world
-  knowledge or talk it over as old talk ("talked about in Falkreath").
-  "How lasting it must be where it was famous" (`promote.local_lasting`)
-  is 0.3, which keeps a town's own scandals and doings as well as its
-  landmarks; turn it up to 0.35 or 0.4 for quieter news. It goes by
-  town, not faction. Once, at the first load, the talk already turned down
-  for all of Skyrim is asked the town question too. The answers are kept, so
-  moving the slider later, in game or from the main menu, keeps more or
-  fewer at once without asking again.
-- **Local old news of earlier quests.** With old news on, quests you'd
-  finished before RumourEngine that word got out of, but not to other holds
-  (the Companions' first jobs, Rise in the East), are told as old news in
-  the town their journal names, or the home town of someone it names, and
-  kept for that town if it'll remember them. At most 10
-  (`quests.old_news_local_max`). Moving "How sure that other holds heard"
-  or "How sure that word gets out" later applies to the earlier quests not
-  yet told, without asking about them again.
-- **A little more is kept as world knowledge.** `promote.lasting` is 0.35
-  now (was 0.4): read again on Jev, a murdered Jarl came out at 0.39, and
-  0.4 would have forgotten it. A slider you've set yourself keeps its value.
+## 1.3.0
 
 - **Old news of what you'd done before.** Added to a playthrough under way,
   RumourEngine never told the quests you'd already finished, so nobody spoke
@@ -94,22 +9,51 @@
   quests finished before" on (`quests.old_news`, off by default), the decision
   model judges how far word of each went, and the ones that were news across
   Skyrim become world knowledge everyone has: "Old news, talked about across
-  Skyrim", with no date, since when isn't known, and old talk for gossips
-  with nothing fresher. Deeds done in secret are
-  told by what came of them, not by who did it. At most 5
-  (`quests.old_news_max`), the biggest first; `quests.old_news_far` (0.5)
-  sets how wide the news must have gone.
-
-- **What was said in private stays mostly private.** Half the talk going
-  round could be people repeating what you'd said to them alone, which made
-  even housecarls and Jarls sound like gossips
-  ([#2](https://github.com/Maeyanie/RumourEngine/issues/2)). Screening now
-  weighs it: what someone was told alone or in confidence, by you or anyone,
-  face to face or in a letter, only the indiscreet pass on, and only when
-  it's juicy. People keep their own secrets and their family's troubles, and
-  banter and scraps of overheard talk never start a rumour. What many people
-  saw goes round as before.
-
+  Skyrim", with no date, since when isn't known, and old talk for gossips with
+  nothing fresher. Deeds done in secret are told by what came of them, not by
+  who did it. At most 5 (`quests.old_news_max`), the biggest first;
+  `quests.old_news_far` (0.5) sets how wide the news must have gone.
+- **Local old news of earlier quests.** With old news on, quests you'd
+  finished before RumourEngine that word got out of, but not to other holds
+  (the Companions' first jobs, Rise in the East), are told as old news in the
+  town their journal names, or the home town of someone it names, and kept for
+  that town if it'll remember them. At most 10 (`quests.old_news_local_max`).
+  Moving "How sure that other holds heard" or "How sure that word gets out"
+  later applies to the earlier quests not yet told, without asking about them
+  again.
+- **What a town remembers.** News that isn't remembered across Skyrim can now
+  be kept for the towns where it was famous, if their people will still bring
+  it up a year from now: a dragon at Falkreath's gates, a mill burned down, a
+  killing that starts a feud. Only the people there know it as world knowledge
+  or talk it over as old talk ("talked about in Falkreath"). "How lasting it
+  must be where it was famous" (`promote.local_lasting`) is 0.3, which keeps a
+  town's own scandals and doings as well as its landmarks; turn it up to 0.35
+  or 0.4 for quieter news. It goes by town, not faction. Once, at the first
+  load, the talk already turned down for all of Skyrim is asked the town
+  question too. The answers are kept, so moving the slider later, in game or
+  from the main menu, keeps more or fewer at once without asking again.
+- **Old talk.** Once nobody free nearby has anything left to tell (they've
+  told it, it's talked to death, or it's about them), gossips now and then
+  talk over old news instead: something kept as world knowledge, the war
+  breaking out or a dragon slain at the gates, told as what everyone already
+  knows rather than as news. Someone busy, like a bard mid-song, doesn't hold
+  the room back. It shows most in quiet places; a busy town nearly always has
+  something fresher. "Chance of old talk, a minute"
+  (`starter.old_talk_chance`, 0.1) and "Game hours before old news comes up
+  again" (`starter.old_talk_hours`, 48) are under Gossip.
+- **Old news from files, and "Old Lore".** What people already knew when the
+  game began can now be written in `<Name>_oldnews.ini` files, by place: each
+  is old news there from the start, kept as world knowledge for the people
+  there and talked over in their old talk. "RumourEngine - Old Lore", a
+  separate download, has thirteen from the game's own books: the Great War,
+  the Talos ban, the Markarth Incident, Torygg's death, the Red Year, the
+  Oblivion Crisis, and for their places the Gray Quarter, the Great Collapse,
+  the Wolf Queen, the Burning of King Olaf, Dragonsreach, Madanach and the
+  Thieves Guild's hard times. Taking a file away takes its old news back out
+  of the save.
+- **A little more is kept as world knowledge.** `promote.lasting` is 0.35 now
+  (was 0.4): read again on Jev, a murdered Jarl came out at 0.39, and 0.4
+  would have forgotten it. A slider you've set yourself keeps its value.
 - **The last to hear the gossip about you.** People don't gossip about
   someone to their face, so the talk about you goes round everyone else first
   ([#3](https://github.com/Maeyanie/RumourEngine/issues/3)).
@@ -135,6 +79,56 @@
     Viola Giordano about half the time, a born gossip never
     (`starter.same_table_score`, 0.9). Talk about you is never held back.
   - **API: `absent`** lists people a rumour is about who weren't there.
+- **What was said in private stays mostly private.** Half the talk going round
+  could be people repeating what you'd said to them alone, which made even
+  housecarls and Jarls sound like gossips
+  ([#2](https://github.com/Maeyanie/RumourEngine/issues/2)). Screening now
+  weighs it: what someone was told alone or in confidence, by you or anyone,
+  face to face or in a letter, only the indiscreet pass on, and only when it's
+  juicy. People keep their own secrets and their family's troubles, and banter
+  and scraps of overheard talk never start a rumour. What many people saw goes
+  round as before.
+- **Time to tell it around.** You left the apothecary's, stopped at Jorrvaskr,
+  and at the Bannered Mare the innkeeper was already passing on what the two
+  of you had been doing, about three game hours later. A rumour from someone's
+  memories now goes round their people 6 game hours after it's written
+  (`harvest.delay_hours`), and spreads further from then. They can tell it
+  themselves from the start.
+- **Gossip with a chatty party.** The gossip starter waits for 30 seconds of
+  quiet, and a party that chats among itself kept that from ever coming: on
+  one player's save nothing was told for six sessions. The party's own chatter
+  no longer counts: a line to nobody, to one another, or a remark to the
+  player that isn't an answer. A party member's line counts if the player
+  spoke in the minute before it, so a conversation with the player still holds
+  the starter off. Any line at all, the party's included, still holds it off
+  for 15 seconds, and nobody starts while the game says someone near the
+  player is speaking, so a telling isn't said over anyone. A bard's song
+  counts; setting the 15 seconds to 0 turns both off, and the log names who
+  was speaking.
+- **The quiet is yours to set.** The three waits are settings now, under
+  Gossip: seconds of quiet before a telling (`starter.quiet_seconds`, 30),
+  seconds after any line (`starter.speaking_seconds`, 15) and seconds after
+  you speak (`starter.player_quiet_seconds`, 60).
+- **Something else to tell.** A gossip whose first item had already been told,
+  or had nobody close it could go to, said nothing until that item went stale.
+  Now they try their next, which the narration names.
+- **Older talk isn't skipped.** A gossip only looked at their eight freshest
+  rumours, so in a busy town, once those had been told until people stopped
+  raising them, they went quiet with fresh, untold talk still behind them.
+  They look further now.
+- **Why nothing was told.** Every ten minutes the log tallies the starter's
+  checks and why each told nothing: paused, combat, someone spoke, the
+  player's conversation, nobody near, or, for the gossips in earshot, not a
+  gossip, nothing fresh, told already, or nobody close to tell.
+- **The dead start no talk.** A memory from before someone died started talk
+  days later. `harvest.skip_dead` (on) leaves out the memories of the dead,
+  and a settled follower's time away once they've died.
+- **One happening, one rumour.** SkyrimNet doesn't always link two people's
+  memories of one happening: seven witnesses of one fight became seven
+  rumours, and two followers' evening at an inn two. Memories formed within
+  `harvest.same_happening_hours` (half an hour) of each other, by people with
+  a group in common, now become one rumour when they were together: either
+  memory names the other person, or both name someone besides the player.
 
 The starter changes, skipping the dead and the first version of the fold are
 from WingedGuardian's [#4](https://github.com/Maeyanie/RumourEngine/pull/4).

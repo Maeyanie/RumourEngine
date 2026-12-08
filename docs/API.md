@@ -415,7 +415,7 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   subject it, except that a big gossip (`starter.ask_subject_score`) may ask
   them whether it's true, once, and may hold back from passing it on where
   they could overhear. The player is told talk about them as ever.
-- **`absent`** (added after 1.2.0) lists people it's about who weren't there.
+- **`absent`** (added in 1.3.0) lists people it's about who weren't there.
   They're subjects too, and the last to hear it: it reaches them once it has
   reached most of those it will (`reach.subject_share`), or when they're
   asked about it or overhear it. `GetRumour` marks them `"absent": true`.
@@ -448,7 +448,7 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   candidate for world knowledge if it reached at least `promote.min_reach`
   (a quarter) of the mills' people. SkyrimNet's decision model is then asked
   whether people will still talk of it in a year, and it is kept if the answer
-  is at least `promote.lasting` (0.35, tuned on Jev 1.14; 0.4 until after 1.2.0). Without a decision provider, a
+  is at least `promote.lasting` (0.35, tuned on Jev 1.14; 0.4 before 1.3.0). Without a decision provider, a
   notability of `promote.notability` (0.8) or more decides instead. `always`
   keeps it without asking, `never` never keeps it. A rumour you retire
   yourself is kept only with `always`. What is kept is a world-knowledge entry
@@ -456,11 +456,11 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   about across Skyrim:" and an account of what people came to know of it,
   written from how it was being told by then. Its condition is
   `contains(get_rumourengine_heard(actorUUID), "|<id>|")`. A rumour with the
-  topic `"old_news"` (added after 1.2.0) is kept as its own text, with no
+  topic `"old_news"` (added in 1.3.0) is kept as its own text, with no
   account written from its tellings and no date in the header ("Old news,
   talked about across Skyrim:"): for news whose day isn't known, already
   written as what people know, and it's a candidate whatever its reach.
-  *Added after 1.2.0:* a rumour that isn't kept for all of Skyrim may be kept
+  *Added in 1.3.0:* a rumour that isn't kept for all of Skyrim may be kept
   for the towns where it was famous, the town mills where it stayed near its
   full strength, when the decision model says people there will still bring
   it up a year from now (`promote.local_lasting`, 0.3). Only people living
