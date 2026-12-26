@@ -1,6 +1,8 @@
 #include "Api.h"
 #include "Delivery.h"
 #include "Mills.h"
+#include "Never.h"
+#include "Placements.h"
 #include "Quests.h"
 #include "Rumours.h"
 #include "Runtime.h"
@@ -207,7 +209,9 @@ __declspec(dllexport) char* RumourEngine_GetRumoursForActor(std::uint32_t formId
     auto*      actor = RE::TESForm::LookupByID<RE::Actor>(formId);
     const auto mills = actor ? set->MillsFor(actor) : set->MillsFor(formId);
     const auto base = actor && actor->GetActorBase() ? actor->GetActorBase()->GetFormID() : formId;
-    if (actor && Delivery::InPlayersCompany(actor)) return Give("[]");
+    // Any thread may ask, so this goes by the last look at the party; before the first, by what the save says.
+    if (Delivery::SeenFollowing(formId) || (!Delivery::PartyKnown() && Placements::Following(base))) return Give("[]");
+    if (Never::For(formId, base) & Never::kKnow) return Give("[]");
     auto out = nlohmann::json::array();
     for (const auto& h : Rumours::InMills(mills, formId, base, Rumours::Now(), static_cast<std::size_t>(std::max(1, maxCount)))) {
         out.push_back({ { "id", h.id }, { "mill", h.mill }, { "text", h.text }, { "arrived", h.arrived },

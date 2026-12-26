@@ -27,7 +27,7 @@ namespace RumourEngine::Gossip {
 
     /** This person matters just now (their bio is rendering, they are being screened): their bio
      *  is read if it never was, or looked at again if a while has passed. Cheap; any thread. */
-    void Want(RE::Actor* actor, const Mills::Person& person);
+    void Want(RE::FormID ref, const Mills::Person& person);
 
     /** Look at the bios asked for and send what needs reading. The worker thread. */
     void Pump();

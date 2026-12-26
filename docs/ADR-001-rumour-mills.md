@@ -940,6 +940,39 @@ Each NPC has a **gossip score** from 0 to 1, not a yes/no flag.
 - **Overrides** in `gossips.ini` by name or form, such as Haelga or Carlotta,
   win outright.
 
+**Never.** *Added after 1.3.0, asked for by a player who wanted blacklists for
+who creates rumours, who has them in their prompt and who tells them, by faction
+and by SkyrimNet NPC group.* A score of 0 was none of those: it only raised the
+bar for a memory, what someone was there for was told whatever their score, and
+the talk went in everyone's bio. So `gossips.ini` has `[Never]`:
+
+- **`who = start, know, tell`**, any of the three. `start`: their memories
+  aren't harvested. `know`: no talk in their bio, no promoted rumour in their
+  world knowledge (`get_rumourengine_heard` is empty), never picked as a
+  listener, and so no telling either. `tell`: never picked as a teller, no
+  "keen to pass on" line, and their bio says they don't pass talk on. Someone
+  who never tells carries nothing home from what they overhear, and doesn't
+  link the mills they share.
+- **Who** is a name or editor ID as in `[People]`, `faction:EditorID`, or
+  `group:Name`. Lines that fit the same person add up. One section rather than
+  three lists of two kinds each, so a patch file can change one line.
+- **Factions are read live**, on the main thread, as `WatchParty` goes over
+  everyone loaded and as `Harvest::Look` asks about the people it sweeps:
+  someone the player marries joins `PlayerMarriedFaction` in play, which no
+  record shows. Until then their record's factions count.
+- **Groups come from the prompts.** SkyrimNet's plugin API (v22) can't say who
+  is in a group; `get_npc_groups` in a template can. So our bio prompts and the
+  screening prompts pass it to `rumourengine_note_groups`, a decorator of
+  several arguments (API v18, SkyrimNet 1.4.2), before they ask for the talk,
+  so a change counts in that same prompt. What it hears is kept in the save's
+  database (`npc_groups`, which a reload doesn't roll back). Someone screened
+  before any prompt of theirs has rendered is caught when the answer comes.
+- **An older SkyrimNet never sees the call.** One that doesn't have it could
+  fail the whole prompt, so it sits in a file of its own,
+  `components/rumourengine/note_groups.prompt`, opened only when
+  `get_rumourengine_wants_groups` says there are lines for groups and the API
+  has it.
+
 As built (stage 5, 2026-11-12):
 
 - **`gossips.ini`** has `[Jobs]` (`FactionEditorID = score`, the highest of
@@ -1426,6 +1459,36 @@ events everyone knows.
   *Not built:* deleting them after `prune_after_days`. The user's save holds
   141 rumours and their versions in under 2 MB.
 
+### Threads
+
+*Added after 1.3.0, for a crash report: a player died, the save closed at the
+main menu, and eight seconds later the game crashed in `RanksOf`, reading a
+faction pointer that wasn't one.*
+
+- **The game's own data is read on its main thread.** Its lists have no lock
+  that covers reading them. A load rebuilds them in place, so a reader on
+  another thread can meet a pointer that is neither null nor valid, and a null
+  check doesn't help. CommonLib's `VisitFactions` is such a read. So
+  `Delivery::InPlayersCompany` and `InIntimateScene` are for the main thread.
+- **The worker asks and waits.** `Harvest::Look` hands a list of people to an
+  SKSE task, which answers with plain values: name, base form, mills, dead,
+  following. A save opens and closes on the main thread too, so a task that
+  finds its save open has it to the end. The worker gives up waiting when the
+  save closes, and a sweep stops there. Before, a sweep already under way ran
+  on into the load.
+- **SkyrimNet's threads go by the last look.** The decorators render on its
+  workers, which mustn't wait for a frame. `WatchParty` looks every four
+  seconds at everyone loaded and at the followers who aren't, and
+  `SeenFollowing` answers from that. Until it has looked, and from the moment
+  a save starts to close, the decorators return nothing and don't touch the
+  actor. The C API's `GetRumoursForActor`, promised for any thread, goes by
+  the same look, and before the first by who the save says was following.
+- **Still read from other threads:** form IDs, base forms and names, and, for an
+  `AddRumour` whose origin is an actor in no mill, where they are.
+
+Which of the two readers crashed isn't known: the report had the function and
+the actor, not the callers. Both could.
+
 ### Persistence
 
 - **One SQLite database per save, as in FactionEngine:**
@@ -1860,6 +1923,27 @@ C++ exists.
      of someone who has died, and a settled follower's time away once they
      have. *Added 2026-12-02 (from PR #4):* a memory from before a death,
      harvested days later, started talk.
+   - **Only their own memories.** *Added after 1.3.0,* for a player with a
+     virtual NPC linked to several real ones, who heard its memories,
+     technical notes among them, as the rumours of one of those.
+     SkyrimNet's identity links let two selves share memories, and its memory
+     query gives back a linked self's rows with the person's own. Its own
+     prompt marks them "[experienced as ...]", but nothing did here: screening
+     judged them by the real NPC's profile as their own, and the seed prompt
+     had them told as "I". Those linked through one virtual NPC get each
+     other's too (read from SkyrimNet 1.4.2 and 1.5.0-rc1: the header only
+     says as much of diaries). Now a row counts only if its `actor_uuid` is
+     the person asked about, or an earlier name of theirs, which has the same
+     form (all 72 renamed NPCs in the play save). A virtual NPC has no form
+     and another person a different one. A real owner's memories aren't
+     marked as screened, since the sweep asks about them in their own turn; a
+     virtual NPC is never asked about, so its memories start no talk.
+     *Left as it is:* the rows left out still count towards the query's limit,
+     so someone with several busy links may have fewer of their own looked at.
+     An NPC whose record was swapped for another (a "succession") has a new
+     form, and what the old one remembered isn't harvested.
+     *Not seen in play:* that save has no identity links. The log says
+     "are someone else's" when it leaves any out.
    - **Screening** is `decisions/rumourengine/screen_memories`, one request
      per person with up to `harvest.memories_per_actor` memories: `spread_m<k>`
      (noul), `tell_m<k>` (choice), `interest_m<k>` (score 1–5) and `same_m<k>`

@@ -1,11 +1,15 @@
 #include "Delivery.h"
 #include "Gossip.h"
 #include "Mills.h"
+#include "Never.h"
 #include "Placements.h"
 #include "Runtime.h"
+#include "Session.h"
 #include "Settings.h"
 #include "SkyrimNet.h"
 #include "Text.h"
+
+#include <nlohmann/json.hpp>
 
 namespace RumourEngine::Delivery {
 
@@ -27,6 +31,8 @@ namespace RumourEngine::Delivery {
         std::unordered_map<RE::FormID, Why>              g_party;  // references seen following the player this session
         std::set<std::pair<RE::FormID, Why>>             g_noted;  // logged once a session each
         std::vector<std::uint64_t>                       g_partyUuids;  // WatchParty's last look, SkyrimNet UUIDs
+        std::unordered_set<RE::FormID>                   g_inScene;     // the same look: references in an intimate scene
+        bool                                             g_partyKnown = false;  // it has looked since the save loaded
 
         // Who is in a scene, as SkyrimNet's own speaker selectors tell it. Local FormIDs.
         constexpr std::pair<RE::FormID, std::string_view> kSceneFactions[] = {
@@ -34,15 +40,11 @@ namespace RumourEngine::Delivery {
             { 0x00E50F, "SexLab.esm" },   // SexLabAnimatingFaction
         };
 
-        /** The person record for an actor: by reference, else by base. */
-        const Mills::Person* PersonOf(const Mills::MillSet& set, RE::Actor* actor) {
-            if (auto it = set.persons.find(actor->GetFormID()); it != set.persons.end()) return &it->second;
-            for (const RE::TESForm* base : { static_cast<const RE::TESForm*>(actor->GetBaseObject()),
-                                             static_cast<const RE::TESForm*>(actor->GetActorBase()) }) {
-                if (!base) continue;
-                if (auto it = set.persons.find(base->GetFormID()); it != set.persons.end()) return &it->second;
-            }
-            return nullptr;
+        /** The person record for someone: by reference, else by base. */
+        const Mills::Person* PersonOf(const Mills::MillSet& set, RE::FormID ref, RE::FormID base) {
+            if (auto it = set.persons.find(ref); it != set.persons.end()) return &it->second;
+            auto it = base ? set.persons.find(base) : set.persons.end();
+            return it != set.persons.end() ? &it->second : nullptr;
         }
 
         std::string NameOf(RE::Actor* actor) {
@@ -200,21 +202,70 @@ namespace RumourEngine::Delivery {
         g_party.clear();
         g_noted.clear();
         g_partyUuids.clear();
+        g_inScene.clear();
+        g_partyKnown = false;
+    }
+
+    bool PartyKnown() {
+        std::lock_guard lk(g_partyLock);
+        return g_partyKnown;
+    }
+
+    bool SeenFollowing(RE::FormID ref) {
+        std::lock_guard lk(g_partyLock);
+        return g_party.contains(ref);
     }
 
     void WatchParty() {
+        if (!Session::IsReady()) return;  // the save closed while this waited its turn
         auto* lists = RE::ProcessLists::GetSingleton();
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!lists || !player || !player->Is3DLoaded()) return;
-        std::vector<std::uint64_t> uuids;
+        std::vector<std::uint64_t>     uuids;
+        std::unordered_set<RE::FormID> asked, inScene;
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
-            if (a && !a->IsDead() && InPlayersCompany(a.get())) {
+            if (!a) continue;
+            if (InIntimateScene(a.get())) inScene.insert(a->GetFormID());
+            if (a->IsDead()) continue;
+            asked.insert(a->GetFormID());
+            Never::Look(a.get());
+            if (InPlayersCompany(a.get())) {
                 if (const auto uuid = SkyrimNet::UUIDOf(a->GetFormID())) uuids.push_back(uuid);
+            }
+        }
+        // Followers who aren't loaded: told to wait somewhere, or gone home since.
+        std::vector<RE::FormID> away = Placements::FollowingRefs();
+        {
+            std::lock_guard lk(g_partyLock);
+            for (const auto& [ref, why] : g_party) away.push_back(ref);
+        }
+        for (const auto ref : away) {
+            if (!asked.insert(ref).second) continue;
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref)) {
+                InPlayersCompany(a);
+            } else {
+                std::lock_guard lk(g_partyLock);
+                g_party.erase(ref);
             }
         }
         std::lock_guard lk(g_partyLock);
         g_partyUuids = std::move(uuids);
+        g_inScene = std::move(inScene);
+        g_partyKnown = true;
+    }
+
+    /** Someone who might tell something: not following the player or in an intimate scene when
+     *  WatchParty last looked. Nobody, before it has. */
+    static bool FreeToTell(RE::FormID ref) {
+        std::lock_guard lk(g_partyLock);
+        return g_partyKnown && !g_party.contains(ref) && !g_inScene.contains(ref);
+    }
+
+    unsigned NeverOf(RE::Actor* actor) {
+        if (!actor || !Never::Any()) return 0;
+        const auto* base = actor->GetActorBase();
+        return Never::For(actor->GetFormID(), base ? base->GetFormID() : 0);
     }
 
     bool InIntimateScene(RE::Actor* actor) {
@@ -235,12 +286,16 @@ namespace RumourEngine::Delivery {
     }
 
     double GossipScore(RE::Actor* actor) {
-        auto set = Mills::Current();
-        if (!set || !actor) return 0.0;
-        const auto* p = PersonOf(*set, actor);
+        const auto* base = actor ? actor->GetActorBase() : nullptr;
+        return actor ? GossipScore(actor->GetFormID(), base ? base->GetFormID() : 0) : 0.0;
+    }
+
+    double GossipScore(RE::FormID ref, RE::FormID base) {
+        auto        set = Mills::Current();
+        const auto* p = set ? PersonOf(*set, ref, base) : nullptr;
         if (!p) return 0.0;
         // Asked about because they matter just now, which is when their bio is worth reading.
-        Gossip::Want(actor, *p);
+        Gossip::Want(ref, *p);
         return Gossip::ScoreOf(*p);
     }
 
@@ -260,7 +315,7 @@ namespace RumourEngine::Delivery {
 
     std::vector<Rumours::Heard> PickTellings(RE::Actor* actor, double now, std::size_t max) {
         std::vector<Rumours::Heard> out;
-        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor) || max == 0) return out;
+        if (!actor || max == 0 || !FreeToTell(actor->GetFormID()) || NeverOf(actor) & Never::kTell) return out;
         auto set = Mills::Current();
         if (!set) return out;
         const double     gossip = GossipScore(actor);
@@ -302,7 +357,7 @@ namespace RumourEngine::Delivery {
     }
 
     std::int32_t LeftToTell(RE::Actor* actor, double now, const std::function<bool(std::int32_t)>& toldIt) {
-        if (!actor || InPlayersCompany(actor) || InIntimateScene(actor)) return 0;
+        if (!actor || !FreeToTell(actor->GetFormID()) || NeverOf(actor) & Never::kTell) return 0;
         auto set = Mills::Current();
         if (!set) return 0;
         const double     gossip = GossipScore(actor);
@@ -337,7 +392,9 @@ namespace RumourEngine::Delivery {
     }
 
     std::string BuildTalk(RE::Actor* actor) {
-        if (!actor || InPlayersCompany(actor)) return "";
+        if (!actor || !PartyKnown() || SeenFollowing(actor->GetFormID())) return "";
+        const unsigned never = NeverOf(actor);
+        if (never & Never::kKnow) return "";
         auto set = Mills::Current();
         if (!set) return "";
         const auto mills = set->MillsFor(actor);
@@ -390,6 +447,7 @@ namespace RumourEngine::Delivery {
             md += "What " + name + " has heard going round " + PlaceOf(mills.front()) +
                   " lately. It is talk, not certainty: any of it may be wrong, garbled or exaggerated, and " + name +
                   " knows that.\n";
+            if (never & Never::kTell) md += name + " doesn't pass talk on, and never brings any of it up.\n";
             for (const auto& h : talk) md += line(h);
         }
         if (pick && !listed) md += (md.empty() ? "" : "\n") + KeenLine(name, *pick) + "\n";
@@ -412,6 +470,8 @@ namespace RumourEngine::Delivery {
     void RegisterDecorators() {
         auto wrap = [](const char* what, std::string (*build)(RE::Actor*)) {
             return [what, build](RE::Actor* actor) -> std::string {
+                // No save open, or one loading: there's nothing to say, and the actor isn't safe to read.
+                if (!PartyKnown()) return "";
                 try {
                     auto out = build(actor);
                     LogIfChanged(what, actor, out);
@@ -434,13 +494,37 @@ namespace RumourEngine::Delivery {
             "get_rumourengine_heard", "RumourEngine: the promoted rumours this NPC has heard, as |id|id|, for world-knowledge conditions",
             [](RE::Actor* actor) -> std::string {
                 try {
-                    return actor ? Rumours::HeardPromoted(actor->GetFormID()) : std::string{};
+                    if (!actor || NeverOf(actor) & Never::kKnow) return "";
+                    return Rumours::HeardPromoted(actor->GetFormID());
                 } catch (const std::exception& e) {
                     logger::error("get_rumourengine_heard: {}", e.what());
                     return "";
                 }
             });
-        logger::info("Decorators: get_rumourengine_talk {}, get_rumourengine_news {}, get_rumourengine_heard {}",
-                     talk ? "registered" : "FAILED", news ? "registered" : "FAILED", heard ? "registered" : "FAILED");
+        // For gossips.ini [Never]'s group lines. The first says whether there are any, and only then do
+        // our prompts open the one that calls the second, which older SkyrimNet doesn't have.
+        const bool wants = SkyrimNet::RegisterDecorator(
+            "get_rumourengine_wants_groups", "RumourEngine: 1 when gossips.ini has lines for NPC groups, else nothing",
+            [](RE::Actor*) -> std::string { return Never::WantsGroups() ? "1" : ""; });
+        const bool groups = SkyrimNet::RegisterArgsDecorator(
+            "rumourengine_note_groups", "RumourEngine: takes note of the NPC groups someone is in (their UUID, get_npc_groups). Says nothing.",
+            [](const std::string& args) -> std::string {
+                try {
+                    const auto j = nlohmann::json::parse(args, nullptr, false);
+                    if (!j.is_array() || j.size() != 2 || !j[0].is_number_integer() || !j[1].is_array()) return "";
+                    std::vector<std::string> names;
+                    for (const auto& n : j[1]) {
+                        if (n.is_string()) names.push_back(n.get<std::string>());
+                    }
+                    Never::NoteGroups(j[0].get<std::uint64_t>(), names);
+                } catch (const std::exception& e) {
+                    logger::error("rumourengine_note_groups: {}", e.what());
+                }
+                return "";
+            });
+        logger::info("Decorators: get_rumourengine_talk {}, get_rumourengine_news {}, get_rumourengine_heard {}, get_rumourengine_wants_groups {}, "
+                     "rumourengine_note_groups {}",
+                     talk ? "registered" : "FAILED", news ? "registered" : "FAILED", heard ? "registered" : "FAILED",
+                     wants ? "registered" : "FAILED", groups ? "registered" : "needs SkyrimNet 1.4.2");
     }
 }

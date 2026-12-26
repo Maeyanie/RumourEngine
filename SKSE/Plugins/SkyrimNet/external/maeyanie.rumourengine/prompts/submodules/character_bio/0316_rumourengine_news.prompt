@@ -4,6 +4,7 @@
    selector, which picks who joins one. Only a pointer, cut short: the whole
    item, and the nudge to raise it, is in their bio (0812_rumourengine_talk).
    Built in C++ (Delivery::BuildNews), for gossips only. #}
+{% if length(get_rumourengine_wants_groups(actorUUID)) > 0 %}{% set re_noted = render_template("components\\rumourengine\\note_groups") %}{% endif %}
 {% set re_news = get_rumourengine_news(actorUUID) %}
 {% if length(re_news) > 0 %}
 {{ re_news }}

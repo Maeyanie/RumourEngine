@@ -35,6 +35,9 @@ namespace RumourEngine::Placements {
      *  `base` is their base form. Any thread. */
     bool Following(RE::FormID base);
 
+    /** Everyone Following says yes to, by reference. Any thread. */
+    std::vector<RE::FormID> FollowingRefs();
+
     /** Settled followers whose time away is due a harvest. Each is handed out once. */
     std::vector<Catchup> TakeCatchups();
 }

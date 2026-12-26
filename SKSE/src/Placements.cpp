@@ -487,6 +487,15 @@ namespace RumourEngine::Placements {
         return it != g_state.end() && it->second.following;
     }
 
+    std::vector<RE::FormID> FollowingRefs() {
+        std::vector<RE::FormID> out;
+        std::lock_guard         lk(g_lock);
+        for (const auto& [base, s] : g_state) {
+            if (s.following && s.ref) out.push_back(s.ref);
+        }
+        return out;
+    }
+
     std::vector<Catchup> TakeCatchups() {
         std::lock_guard lk(g_lock);
         return std::exchange(g_catchups, {});

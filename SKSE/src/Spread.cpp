@@ -2,6 +2,7 @@
 #include "Api.h"
 #include "Delivery.h"
 #include "Gossip.h"
+#include "Never.h"
 #include "Retell.h"
 #include "Rumours.h"
 #include "Session.h"
@@ -63,7 +64,7 @@ namespace RumourEngine::Spread {
             };
             std::shared_ptr<const Mills::MillSet>                set;
             std::uint64_t                                         placements = 0;  // the PlacementsVersion it was built at
-            std::uint64_t                                         gossip = 0;      // and the Gossip::Version
+            std::uint64_t                                         gossip = 0;      // and the Gossip and Never versions
             std::deque<std::vector<std::pair<std::uint64_t, double>>> sharedLists;
             std::vector<Mills::Edge>                              edges;
             std::unordered_map<std::string, std::vector<Out>>   adj;
@@ -71,7 +72,7 @@ namespace RumourEngine::Spread {
             std::unordered_map<RE::FormID, Mills::Point>         placePos;
 
             explicit Graph(std::shared_ptr<const Mills::MillSet> s)
-                : set(std::move(s)), placements(Mills::PlacementsVersion()), gossip(Gossip::Version()) {
+                : set(std::move(s)), placements(Mills::PlacementsVersion()), gossip(Gossip::Version() + Never::Version()) {
                 // Who is in each mill now. Someone who has settled elsewhere since the build belongs to
                 // the mill they live in, so their guild or faction is linked to that town instead.
                 std::unordered_map<std::string, std::vector<RE::FormID>> members;
@@ -91,7 +92,9 @@ namespace RumourEngine::Spread {
                 }
                 auto gossipOf = [&](RE::FormID k) {
                     auto p = set->persons.find(k);
-                    return p != set->persons.end() ? Delivery::GossipScoreOf(p->second) : 0.0;
+                    // Someone who never tells carries nothing between the mills they share either.
+                    if (p == set->persons.end() || Never::For(k, p->second.npc) & Never::kTell) return 0.0;
+                    return Delivery::GossipScoreOf(p->second);
                 };
                 std::unordered_map<RE::FormID, std::vector<std::string>> memberOf;
                 for (auto& [id, ks] : members) {
@@ -331,7 +334,7 @@ namespace RumourEngine::Spread {
             }
             if (one.empty()) return;
             if (!g_graph || g_graph->set != set || g_graph->placements != Mills::PlacementsVersion() ||
-                g_graph->gossip != Gossip::Version()) {
+                g_graph->gossip != Gossip::Version() + Never::Version()) {
                 g_graph = std::make_unique<Graph>(set);
             }
             hops = Simulate(*g_graph, one, start, to, dt);
@@ -406,7 +409,7 @@ namespace RumourEngine::Spread {
             }
             if (k > g_lastTick) {
                 if (!g_graph || g_graph->set != set || g_graph->placements != Mills::PlacementsVersion() ||
-                    g_graph->gossip != Gossip::Version()) {
+                    g_graph->gossip != Gossip::Version() + Never::Version()) {
                     g_graph = std::make_unique<Graph>(set);
                 }
                 const std::int64_t from = std::max(g_lastTick, k - kMaxTicksPerCall);

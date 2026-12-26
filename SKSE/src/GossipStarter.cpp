@@ -4,6 +4,7 @@
 #include "Gossip.h"
 #include "Harvest.h"
 #include "Mills.h"
+#include "Never.h"
 #include "OldNews.h"
 #include "Placements.h"
 #include "Promote.h"
@@ -360,6 +361,7 @@ namespace RumourEngine::GossipStarter {
                 RE::NiPoint3 pos;
                 float        toPlayer;
                 bool         party;
+                unsigned     never;  // what gossips.ini [Never] keeps them from
             };
             std::vector<Near> nearby;
             if (auto* lists = RE::ProcessLists::GetSingleton()) {
@@ -373,12 +375,13 @@ namespace RumourEngine::GossipStarter {
                     if (const auto why = busy(a.get()); !why.empty()) {
                         // A gossip in earshot who could have told something, but isn't free.
                         if (d <= kEarshot && !Delivery::InPlayersCompany(a.get()) &&
-                            Delivery::GossipScore(a.get()) >= Settings::MinTellerScore()) {
+                            Delivery::GossipScore(a.get()) >= Settings::MinTellerScore() &&
+                            !(Delivery::NeverOf(a.get()) & Never::kTell)) {
                             NotFree(NameOf(a.get()) + " (" + why + ")");
                         }
                         continue;
                     }
-                    nearby.push_back({ a.get(), pos, d, Delivery::InPlayersCompany(a.get()) });
+                    nearby.push_back({ a.get(), pos, d, Delivery::InPlayersCompany(a.get()), Delivery::NeverOf(a.get()) });
                 }
             }
             if (nearby.empty()) {
@@ -428,12 +431,16 @@ namespace RumourEngine::GossipStarter {
             }
             const auto hour = static_cast<std::int64_t>(std::floor(now * 24.0));
 
-            int inEarshot = 0, notGossips = 0, nothingToTell = 0, alreadyTold = 0, noListener = 0, heldBack = 0, onlySubjects = 0;
+            int inEarshot = 0, notGossips = 0, neverTell = 0, nothingToTell = 0, alreadyTold = 0, noListener = 0, heldBack = 0, onlySubjects = 0;
             std::vector<const Near*> quiet;  // the gossips in earshot: old talk's tellers, if it comes to that
             for (const auto& g : nearby) {
                 if (g.toPlayer > kEarshot) break;  // sorted: nobody further is in earshot
                 if (g.party) continue;             // the party is in no mill
                 ++inEarshot;
+                if (g.never & Never::kTell) {
+                    ++neverTell;
+                    continue;
+                }
                 const double tellerGossip = Delivery::GossipScore(g.actor);
                 const auto picks = Delivery::PickTellings(g.actor, now);
                 if (tellerGossip >= Settings::MinTellerScore()) quiet.push_back(&g);
@@ -500,7 +507,7 @@ namespace RumourEngine::GossipStarter {
                         best = d;
                     };
                     for (const auto& l : nearby) {
-                        if (l.actor == g.actor || (l.party && !mayTellParty)) continue;
+                        if (l.actor == g.actor || (l.party && !mayTellParty) || l.never & Never::kKnow) continue;
                         consider(l.actor, l.pos);
                     }
                     if (mayTellPlayer) consider(player, playerPos);
@@ -588,13 +595,13 @@ namespace RumourEngine::GossipStarter {
                     // SkyrimNet doesn't pick them to answer what they overheard.
                     std::vector<RE::FormID> audience;
                     std::vector<RE::FormID> earshot{ player->GetFormID() };
-                    std::vector<RE::FormID> carriers;  // who may take it home: in earshot, and not travelling with us
+                    std::vector<RE::FormID> carriers;  // who may take it home: in earshot, not travelling with us, and someone who tells
                     const bool              restrict = !mayTellParty && std::any_of(nearby.begin(), nearby.end(), [](auto& n) { return n.party; });
                     for (const auto& n : nearby) {
                         if (n.pos.GetDistance(g.pos) > kEarshot) continue;
                         if (n.party && !mayTellParty) continue;
                         earshot.push_back(n.actor->GetFormID());
-                        if (!n.party && n.actor != g.actor) carriers.push_back(n.actor->GetFormID());
+                        if (!n.party && n.actor != g.actor && !(n.never & Never::kTell)) carriers.push_back(n.actor->GetFormID());
                     }
                     if (restrict) audience = earshot;
 
@@ -718,7 +725,7 @@ namespace RumourEngine::GossipStarter {
                                 best = d;
                             };
                             for (const auto& l : nearby) {
-                                if (l.actor == g->actor || (l.party && !mayTellParty)) continue;
+                                if (l.actor == g->actor || (l.party && !mayTellParty) || l.never & Never::kKnow) continue;
                                 consider(l.actor, l.pos);
                             }
                             if (mayTellPlayer) consider(player, playerPos);
@@ -771,9 +778,9 @@ namespace RumourEngine::GossipStarter {
                 Why("gossips in earshot, but none could tell",
                     fmt::format("{} within earshot: {} not gossips (below {:.2f}), {} gossips with nothing fresh to tell, "
                                 "{} had told theirs already, {} had nobody close to tell, {} had only people it's about or who were there close by, "
-                                "{} held back (someone it's about could overhear){}",
+                                "{} held back (someone it's about could overhear){}{}",
                                 inEarshot, notGossips, Settings::MinTellerScore(), nothingToTell, alreadyTold, noListener, onlySubjects,
-                                heldBack, oldWhy));
+                                heldBack, neverTell ? fmt::format(", {} never tell (gossips.ini)", neverTell) : std::string(), oldWhy));
             }
         }
 
@@ -793,6 +800,7 @@ namespace RumourEngine::GossipStarter {
                     Placements::Pump();
                     Harvest::Pump();
                     Gossip::Pump();
+                    Never::Pump();
                     Promote::Pump();
                     Quests::Pump();
                     OldNews::Pump();

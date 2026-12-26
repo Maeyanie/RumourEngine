@@ -1573,6 +1573,15 @@ namespace RumourEngine::Mills {
         return g_scan != nullptr;
     }
 
+    RE::FormID FactionNamed(std::string_view editorID) {
+        std::lock_guard lk(g_lock);
+        if (!g_scan) return 0;
+        for (const auto& [id, edid] : g_scan->factionEditorIDs) {
+            if (Lower(edid) == editorID) return id;
+        }
+        return 0;
+    }
+
     std::shared_ptr<const MillSet> Build(const char* reason) {
         std::shared_ptr<const PluginScan::Result> scan;
         {

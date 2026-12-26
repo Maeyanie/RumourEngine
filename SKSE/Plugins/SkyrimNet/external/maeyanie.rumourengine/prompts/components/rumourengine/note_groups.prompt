@@ -1,0 +1,6 @@
+{# RumourEngine: hands the plugin the NPC groups someone is in, for gossips.ini [Never]
+   (ADR-001, "Never"), as SkyrimNet's plugin API can't say. Prints nothing. Only opened
+   when gossips.ini has lines for groups and SkyrimNet has the call (1.4.2 or later):
+   an older one would fail on it, so it is kept out of the prompts that ask. #}
+{% if exists("screen_npc") %}{% set re_who = screen_npc %}{% else %}{% set re_who = actorUUID %}{% endif %}
+{{ rumourengine_note_groups(re_who, get_npc_groups(re_who)) }}

@@ -159,6 +159,9 @@ namespace RumourEngine::Mills {
     void SetScan(std::shared_ptr<const PluginScan::Result> scan);
     bool HasScan();
 
+    /** A faction by its editor ID, lowercased, as the plugins have it; 0 if none is loaded. Any thread. */
+    RE::FormID FactionNamed(std::string_view editorID);
+
     /** Build from the scan and the game's current state, and make it current. Main thread. */
     std::shared_ptr<const MillSet> Build(const char* reason);
 

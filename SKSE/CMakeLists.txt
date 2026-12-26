@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     RumourEngine
-    VERSION 1.3.0
+    VERSION 1.4.0
     DESCRIPTION "Group-level rumour mills for SkyrimNet"
     LANGUAGES CXX
 )
@@ -29,6 +29,7 @@ set(SOURCES
     src/Rumours.cpp
     src/Delivery.cpp
     src/Gossip.cpp
+    src/Never.cpp
     src/OldNews.cpp
     src/Promote.cpp
     src/Quests.cpp

@@ -9,7 +9,7 @@ namespace RumourEngine::Database {
         std::mutex g_lock;
         sqlite3*   g_db = nullptr;
 
-        constexpr int kSchemaVersion = 14;
+        constexpr int kSchemaVersion = 15;
 
         // Tables from ADR-001 ("Persistence"). Later stages fill them; the
         // skeleton only creates them so the timeline handling has something to
@@ -131,6 +131,12 @@ CREATE TABLE IF NOT EXISTS gossip_scores (
     source    TEXT NOT NULL,          -- model: a Decisions reading of their bio
     level     REAL,                   -- the reading as the model gave it, 0 (tight-lipped) to 4
     bio       TEXT,                   -- fingerprint of the bio blocks it was read from, hex
+    game_time REAL NOT NULL
+);
+-- Not one of the timed tables: who is in a group is the player's to say, whatever the game's day.
+CREATE TABLE IF NOT EXISTS npc_groups (
+    actor     TEXT PRIMARY KEY,       -- SkyrimNet UUID
+    names     TEXT NOT NULL,          -- JSON array: SkyrimNet's NPC groups they're in, as last heard
     game_time REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS quest_endings (

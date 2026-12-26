@@ -406,9 +406,9 @@ namespace RumourEngine::Gossip {
         return person.key;
     }
 
-    void Want(RE::Actor* actor, const Mills::Person& person) {
+    void Want(RE::FormID ref, const Mills::Person& person) {
         // Named people only: everyone else shares a generic bio that says nothing about them.
-        if (!actor || person.key != person.npc || !Settings::RateBios()) return;
+        if (!ref || person.key != person.npc || !Settings::RateBios()) return;
         const auto      now = std::chrono::steady_clock::now();
         std::lock_guard lk(g_lock);
         if (g_noRoute) return;
@@ -417,7 +417,7 @@ namespace RumourEngine::Gossip {
             if (now - it->second < kRecheck) return;
             it->second = now;
         }
-        g_queue.push_back({ person.key, actor->GetFormID(), person.name });
+        g_queue.push_back({ person.key, ref, person.name });
     }
 
     void Pump() {

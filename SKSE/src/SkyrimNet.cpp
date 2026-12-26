@@ -59,6 +59,15 @@ namespace RumourEngine::SkyrimNet {
         return PublicRegisterDecorator(name, description, std::move(fn));
     }
 
+    bool RegisterArgsDecorator(const char* name, const char* description, std::function<std::string(const std::string&)> fn) {
+        // Newer than our copy of SkyrimNet's header (v18), so bound here.
+        using Register_t = bool (*)(const char*, const char*, std::function<std::string(const char*)>);
+        const auto net = GetModuleHandleA("SkyrimNet");
+        const auto reg = net ? reinterpret_cast<Register_t>(GetProcAddress(net, "PublicRegisterDecoratorArgs")) : nullptr;
+        if (!reg) return false;
+        return reg(name, description, [fn = std::move(fn)](const char* args) { return fn(args ? args : "[]"); });
+    }
+
     std::uint64_t UUIDOf(RE::FormID formId) {
         return PublicFormIDToUUID && formId ? PublicFormIDToUUID(formId) : 0;
     }

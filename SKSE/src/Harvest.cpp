@@ -2,6 +2,7 @@
 #include "Database.h"
 #include "Delivery.h"
 #include "Mills.h"
+#include "Never.h"
 #include "Placements.h"
 #include "Retell.h"
 #include "Rumours.h"
@@ -16,6 +17,7 @@
 #include <cctype>
 #include <map>
 #include <chrono>
+#include <condition_variable>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -194,11 +196,71 @@ namespace RumourEngine::Harvest {
             return "An incorrigible gossip, who passes on everything.";
         }
 
-        double GossipOf(const Mills::MillSet& set, RE::FormID form) {
-            auto* f = RE::TESForm::LookupByID(form);
-            if (auto* a = f ? f->As<RE::Actor>() : nullptr) return Delivery::GossipScore(a);
+        /** How much of a gossip someone is, 0 to 1. `base` is their base form if `form` is a reference, else 0. */
+        double GossipOf(const Mills::MillSet& set, RE::FormID form, RE::FormID base) {
+            if (base) return Delivery::GossipScore(form, base);
             if (auto p = set.persons.find(form); p != set.persons.end()) return Delivery::GossipScoreOf(p->second);
             return 0.5;
+        }
+
+        /** What the game itself knows of someone, read on the main thread. */
+        struct Live {
+            bool                     dead = false;
+            bool                     following = false;  // in the player's company
+            RE::FormID               base = 0;           // their base form, when they're a reference
+            std::string              name;
+            std::vector<std::string> mills;  // home first
+        };
+
+        /** Someone to look at: their form, and another they may live under (0 for none). */
+        struct Whom {
+            RE::FormID form = 0, other = 0;
+        };
+
+        /** Ask the game about these people, in their order, and wait for the answer: a frame or so, or
+         *  as long as the game is stopped. Its data is only whole on its main thread. As a save loads,
+         *  faction lists and the like are rebuilt under any other thread's feet, and reading someone's
+         *  factions from here crashed the game. Nothing if the save has closed meanwhile. Worker thread,
+         *  holding no lock. */
+        std::optional<std::vector<Live>> Look(unsigned gen, std::vector<Whom> people) {
+            struct Answer {
+                std::mutex                       lock;
+                std::condition_variable          ready;
+                std::optional<std::vector<Live>> found;
+            };
+            auto* task = SKSE::GetTaskInterface();
+            if (!task || gen != g_generation) return std::nullopt;
+            auto answer = std::make_shared<Answer>();
+            task->AddTask([gen, answer, people = std::move(people)]() {
+                // A save closes on this thread too, so once it's seen to be open it stays so to the end.
+                if (gen != g_generation || !Session::IsReady()) return;
+                const auto        set = Mills::Current();
+                std::vector<Live> found(people.size());
+                for (std::size_t i = 0; i < people.size(); ++i) {
+                    const auto& who = people[i];
+                    auto&       l = found[i];
+                    l.name = NameOf(who.form);
+                    auto* actor = RE::TESForm::LookupByID<RE::Actor>(who.form);
+                    if (actor) {
+                        l.dead = actor->IsDead();
+                        l.following = Delivery::InPlayersCompany(actor);
+                        if (const auto* base = actor->GetActorBase()) l.base = base->GetFormID();
+                        Never::Look(actor);
+                    }
+                    if (!set) continue;
+                    l.mills = actor ? set->MillsFor(actor) : set->MillsFor(who.form);
+                    if (l.mills.empty() && who.other && who.other != who.form) l.mills = set->MillsFor(who.other);
+                }
+                std::lock_guard lk(answer->lock);
+                answer->found = std::move(found);
+                answer->ready.notify_all();
+            });
+            std::unique_lock lk(answer->lock);
+            while (!answer->found) {
+                answer->ready.wait_for(lk, std::chrono::milliseconds(250));
+                if (gen != g_generation || !Session::IsReady()) return std::nullopt;
+            }
+            return std::move(answer->found);
         }
 
         /** Notability from how much a room would care: 3 is town talk, 5 gets round its hold and
@@ -460,6 +522,7 @@ namespace RumourEngine::Harvest {
                          { "screen_memories", mems },
                          { "screen_rumours", rumours },
                          { "screen_back", p.back },
+                         { "screen_note_groups", Never::WantsGroups() },
                          { "screen_count", p.memories.size() } };
         }
 
@@ -520,6 +583,12 @@ namespace RumourEngine::Harvest {
 
         /** Act on one person's answers: reinforce, reject, or accept for seeding. */
         void Judge(const Person& p, const std::map<std::string, Verdict>& verdicts, double now) {
+            // The screening prompt handed over their NPC groups, which may be the first we've heard of them.
+            if (Never::For(p.form, 0) & Never::kStart) {
+                logger::info("Harvest: {} never starts talk (gossips.ini), so {} screened memories are left at that", p.name, p.memories.size());
+                for (const auto& m : p.memories) MarkWithStretch(m, "rejected", 0, p.uuid, "never starts talk (gossips.ini)", now);
+                return;
+            }
             const double threshold = std::max(0.05, Settings::ScreenThreshold() - Settings::GossipThresholdBonus() * p.gossip);
             const int    minInterest = Settings::MinInterest();
             std::map<std::string, std::size_t> acceptedAt;  // memory key -> index in g_accepted
@@ -809,6 +878,16 @@ namespace RumourEngine::Harvest {
             }
 
             // Who each memory may be about: its owner, the player, and the others SkyrimNet linked to it.
+            std::vector<Whom> named{ { kPlayer } };
+            for (const auto& a : batch) {
+                for (auto u : a.m.related) {
+                    if (const auto f = SkyrimNet::FormOf(u)) named.push_back({ f });
+                }
+            }
+            const auto live = Look(gen, named);
+            if (!live) return;  // the save closed, and what it was writing went with it
+            std::unordered_map<RE::FormID, std::string> nameOf;
+            for (std::size_t i = 0; i < named.size(); ++i) nameOf[named[i].form] = (*live)[i].name;
             std::vector<std::vector<RE::FormID>> subjects;
             std::string                          block;
             for (std::size_t i = 0; i < batch.size(); ++i) {
@@ -820,10 +899,10 @@ namespace RumourEngine::Harvest {
                     for (auto g : forms) {
                         if (g == f) return;
                     }
-                    const auto n = NameOf(f);
-                    if (n.empty()) return;
+                    const auto n = nameOf.find(f);
+                    if (n == nameOf.end() || n->second.empty()) return;
                     forms.push_back(f);
-                    names.push_back(n + note);
+                    names.push_back(n->second + note);
                 };
                 add(kPlayer, " (the player)");
                 for (auto u : a.m.related) {
@@ -997,6 +1076,18 @@ namespace RumourEngine::Harvest {
 
         // ---- The sweep ----
 
+        /** Whether a memory that came back for someone is their own. SkyrimNet's identity links share memories
+         *  between two selves, and it hands them all out alike: those of a virtual NPC (a god, a talking sword, a
+         *  voice in their head), and through it those of everyone else linked to it. Told as this person's own
+         *  they'd be nonsense, and a real owner is asked for theirs in their own turn. What someone remembers from
+         *  before they were renamed is theirs, and an earlier self has the same form. Another person has a
+         *  different one, and a virtual NPC none. */
+        bool IsTheirs(std::uint64_t owner, const Person& p) {
+            if (!owner || owner == p.uuid) return true;
+            const auto form = SkyrimNet::FormOf(owner);
+            return form && (form == p.form || form == SkyrimNet::FormOf(p.uuid));
+        }
+
         /** Take up to `limit` unscreened memories from a query's rows into p.memories, newest (or most
          *  important) first as the query ordered them. A memory of a happening that's already a rumour
          *  reinforces it instead, with no call. Returns how many did. With `distinct`, each of the
@@ -1010,7 +1101,7 @@ namespace RumourEngine::Harvest {
                     logger::info("Harvest: first memory row, as SkyrimNet gives it: {}", rows.front().dump().substr(0, 1500));
                 }
             }
-            int matched = 0;
+            int matched = 0, notTheirs = 0;
             for (const auto& row : rows) {
                 if (p.memories.size() >= limit && !distinct) break;
                 if (!row.is_object()) continue;
@@ -1026,6 +1117,11 @@ namespace RumourEngine::Harvest {
                 {
                     std::lock_guard lk(g_lock);
                     if (g_screened.contains(m.id)) continue;
+                }
+                const auto owner = row.find("actor_uuid");
+                if (owner != row.end() && owner->is_number_integer() && !IsTheirs(owner->get<std::uint64_t>(), p)) {
+                    ++notTheirs;  // not marked as screened: its owner may be next
+                    continue;
                 }
                 m.events = Numbers<std::int64_t>(row, "related_event_ids");
                 m.related = Numbers<std::uint64_t>(row, "related_actors");
@@ -1071,6 +1167,9 @@ namespace RumourEngine::Harvest {
                 }
                 p.memories.push_back(std::move(m));
             }
+            if (notTheirs) {
+                logger::info("Harvest: left out {} memories that SkyrimNet shares with {} but are someone else's", notTheirs, p.name);
+            }
             std::lock_guard lk(g_lock);
             for (const auto& m : p.memories) {  // in hand; not fetched again meanwhile
                 g_screened.insert(m.id);
@@ -1106,6 +1205,7 @@ namespace RumourEngine::Harvest {
             for (const auto& row : rows) {
                 if (!row.is_object()) continue;
                 const auto form = static_cast<RE::FormID>(row.value("formId", std::uint64_t{ 0 }));
+                // No form: a virtual NPC, or someone long gone.
                 if (!form || form == kPlayer || row.value("memoryCount", 0) <= 0) continue;
                 leads.push_back({ form, row.value("recentMemoryImportanceShort", 0.0), row.value("recentMemoryImportanceMedium", 0.0),
                                   row.value("totalMemoryImportance", 0.0) });
@@ -1119,49 +1219,60 @@ namespace RumourEngine::Harvest {
             const auto          maxPeople = static_cast<std::size_t>(Settings::HarvestMaxActors());
             const auto          perActor = static_cast<std::size_t>(Settings::HarvestMemoriesPerActor());
             std::vector<Person> people;
-            int                 sameEvent = 0, following = 0, homeless = 0, unknown = 0, nothingNew = 0, dead = 0;
+            int                 sameEvent = 0, following = 0, homeless = 0, unknown = 0, nothingNew = 0, dead = 0, never = 0;
+            // SkyrimNet may name the base form; its memories and our mills want the reference it last saw.
+            std::vector<std::uint64_t> uuids;
+            std::vector<Whom>          whom;
             for (const auto& lead : leads) {
-                if (people.size() >= maxPeople) break;
-                // SkyrimNet may name the base form; its memories and our mills want the reference it last saw.
                 const auto uuid = SkyrimNet::UUIDOf(lead.form);
                 const auto seen = uuid ? SkyrimNet::FormOf(uuid) : 0;
-                const auto formId = seen ? seen : lead.form;
-                auto*      form = RE::TESForm::LookupByID(formId);
-                auto*      actor = form ? form->As<RE::Actor>() : nullptr;
+                uuids.push_back(uuid);
+                whom.push_back({ seen ? seen : lead.form, lead.form });
+            }
+            const auto live = Look(gen, whom);
+            if (!live) return;
+            for (std::size_t i = 0; i < leads.size(); ++i) {
+                if (people.size() >= maxPeople) break;
+                const auto  formId = whom[i].form;
+                const auto& l = (*live)[i];
                 // The dead start no talk, however recent their memories.
-                if (actor && Settings::HarvestSkipDead() && actor->IsDead()) {
+                if (l.dead && Settings::HarvestSkipDead()) {
                     ++dead;
                     continue;
                 }
                 // Following the player: their stories wait until they're dismissed and settled (stage 4b).
                 // Dismissed but not settled yet: the same wait, and then their time away all at once.
-                if (actor && (Delivery::InPlayersCompany(actor) ||
-                              (actor->GetActorBase() && Placements::Unsettled(actor->GetActorBase()->GetFormID())))) {
+                if (l.following || (l.base && Placements::Unsettled(l.base))) {
                     ++following;
                     continue;
                 }
                 Person p;
                 p.form = formId;
-                p.uuid = uuid;
-                p.name = NameOf(formId);
+                p.uuid = uuids[i];
+                p.name = l.name;
                 if (!p.uuid || p.name.empty()) {
                     ++unknown;
                     continue;
                 }
-                p.mills = actor ? set->MillsFor(actor) : set->MillsFor(formId);
-                if (p.mills.empty() && formId != lead.form) p.mills = set->MillsFor(lead.form);
+                p.mills = l.mills;
                 if (p.mills.empty()) {  // no home to start talk in
                     ++homeless;
                     continue;
                 }
-                p.gossip = GossipOf(*set, formId);
+                if (Never::For(formId, l.base) & Never::kStart) {  // gossips.ini [Never]
+                    ++never;
+                    continue;
+                }
+                p.gossip = GossipOf(*set, formId, l.base);
 
                 SkyrimNet::MemoryFilter f;
                 f.maxCount = static_cast<int>(perActor * 3);
                 f.minImportance = static_cast<float>(std::max(0.0, Settings::ImportanceFloor() - Settings::GossipFloorBonus() * p.gossip));
                 f.afterSeconds = (now - window) * 86400.0;
                 f.beforeSeconds = now * 86400.0;
-                sameEvent += Collect(p, SkyrimNet::QueryMemories(formId, f), perActor, now);
+                const auto found = SkyrimNet::QueryMemories(formId, f);
+                if (gen != g_generation) return;  // the save closed: these memories aren't the next one's
+                sameEvent += Collect(p, found, perActor, now);
                 if (p.memories.empty()) {
                     ++nothingNew;
                     continue;
@@ -1176,7 +1287,8 @@ namespace RumourEngine::Harvest {
                          "mill, {} unknown, {} with nothing new above the floor{}",
                          now, count, people.size(), leads.size(), following, homeless, unknown, nothingNew,
                          (sameEvent ? fmt::format("; {} matched to a rumour by event", sameEvent) : std::string()) +
-                             (dead ? fmt::format("; {} dead, skipped", dead) : std::string()));
+                             (dead ? fmt::format("; {} dead, skipped", dead) : std::string()) +
+                             (never ? fmt::format("; {} never start talk (gossips.ini)", never) : std::string()));
             for (const auto& p : people) Screen(gen, p);
         }
 
@@ -1189,23 +1301,30 @@ namespace RumourEngine::Harvest {
             if (!set) return;
             const auto max = static_cast<std::size_t>(Settings::FollowerHarvestMax());
             const auto perCall = static_cast<std::size_t>(Settings::HarvestMemoriesPerActor());
-            for (const auto& c : list) {
-                Person p;
+            std::vector<Whom> whom;
+            for (const auto& c : list) whom.push_back({ c.ref });
+            const auto live = Look(gen, whom);
+            if (!live) return;
+            for (std::size_t n = 0; n < list.size(); ++n) {
+                const auto& c = list[n];
+                const auto& l = (*live)[n];
+                Person      p;
                 p.form = c.ref;
                 p.uuid = SkyrimNet::UUIDOf(c.ref);
-                p.name = NameOf(c.ref);
-                auto* actor = RE::TESForm::LookupByID<RE::Actor>(c.ref);
-                p.mills = actor ? set->MillsFor(actor) : set->MillsFor(c.ref);
-                const bool dead = actor && Settings::HarvestSkipDead() && actor->IsDead();
-                if (!p.uuid || p.name.empty() || p.mills.empty() || max == 0 || dead) {
+                p.name = l.name;
+                p.mills = l.mills;
+                const bool dead = l.dead && Settings::HarvestSkipDead();
+                const bool never = Never::For(c.ref, l.base) & Never::kStart;
+                if (!p.uuid || p.name.empty() || p.mills.empty() || max == 0 || dead || never) {
                     logger::info("Harvest: {}'s time away isn't harvested ({})", p.name.empty() ? fmt::format("{:08X}", c.ref) : p.name,
                                  max == 0          ? "turned off"
                                  : dead            ? "they have died"
+                                 : never           ? "they never start talk: gossips.ini"
                                  : p.mills.empty() ? "they live in no mill"
                                                    : "SkyrimNet doesn't know them");
                     continue;
                 }
-                p.gossip = GossipOf(*set, c.ref);
+                p.gossip = GossipOf(*set, c.ref, l.base);
                 p.back = true;
 
                 SkyrimNet::MemoryFilter f;
@@ -1214,7 +1333,9 @@ namespace RumourEngine::Harvest {
                 f.afterSeconds = c.joined ? *c.joined * 86400.0 : 0.0;
                 f.beforeSeconds = c.dismissed * 86400.0;
                 f.byImportance = true;
-                const int   matched = Collect(p, SkyrimNet::QueryMemories(c.ref, f), max, now, true);
+                const auto  found = SkyrimNet::QueryMemories(c.ref, f);
+                if (gen != g_generation) return;
+                const int   matched = Collect(p, found, max, now, true);
                 std::size_t along = 0;
                 for (const auto& m : p.memories) along += m.stretchIds.size();
                 logger::info("Harvest: {} is back from travelling with the player: {} memories from {} to day {:.2f} to screen{}{}", p.name,

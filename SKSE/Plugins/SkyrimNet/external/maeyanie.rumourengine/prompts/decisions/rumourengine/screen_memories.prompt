@@ -32,6 +32,7 @@
    family took that last one: "a letter" alone left it rising.
    A criterion is exactly one line. #}
 {% set _npc = decnpc(screen_npc) %}
+{% if default(screen_note_groups, false) %}{% set re_noted = render_template("components\\rumourengine\\note_groups") %}{% endif %}
 {# The player's setting, as the seed and retell prompts have it: what counts as ordinary in their
    Skyrim. On this save's 87 screened memories it moved spread +0.04 and interest +0.10 on average,
    most where people would talk about their own nights; a setting further from the usual Skyrim

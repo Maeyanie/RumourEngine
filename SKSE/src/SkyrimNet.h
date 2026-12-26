@@ -26,6 +26,10 @@ namespace RumourEngine::SkyrimNet {
     /** Register a prompt decorator, {{ name(actorUUID) }}. False if SkyrimNet can't (v5+). */
     bool RegisterDecorator(const char* name, const char* description, std::function<std::string(RE::Actor*)> fn);
 
+    /** Register a decorator called with several arguments, handed over as one JSON array. It runs on
+     *  SkyrimNet's render threads. False if SkyrimNet can't (v18+). */
+    bool RegisterArgsDecorator(const char* name, const char* description, std::function<std::string(const std::string& argsJson)> fn);
+
     /** SkyrimNet's UUID for an actor (reference or base form), or 0 if it doesn't know them. */
     std::uint64_t UUIDOf(RE::FormID formId);
 

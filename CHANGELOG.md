@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.4.0
+
+- **Leave people out of the talk.** A new `[Never]` section in `gossips.ini`
+  keeps someone from starting rumours, from knowing any, or from telling them,
+  in any mix: `Nazeem = tell`. A line can name a person, a faction
+  (`faction:IsGuardFaction`), or one of the NPC groups you've made in
+  SkyrimNet (`group:My Family`; needs SkyrimNet 1.4.2 or later). A score of 0
+  never did this: it only made them quiet. Other mods can add lines with a
+  `<Name>_gossips.ini`.
+- **Fixed a crash as a save loads or closes.** Dying, reloading or quitting
+  to the main menu could crash the game in RumourEngine.dll. Whether someone
+  is following the player was read from the game's faction lists on
+  background threads, by the memory harvest and whenever SkyrimNet wrote a
+  bio, and the game rebuilds those lists as a save loads. They are now read
+  on the game's main thread only, and the harvest and the bios stop as soon as
+  a save starts to close.
+- **Nobody tells someone else's memories as their own.** SkyrimNet's identity
+  links let two selves share their memories: an NPC and a virtual NPC (a god,
+  a talking sword, a voice in their head), or several NPCs through one. The
+  harvest took all of them for the NPC's own, so a sword's memories could go
+  round town as gossip, or one NPC could tell what happened to another. Only
+  someone's own memories count now, those from before they were renamed
+  included. A virtual NPC's start no talk at all.
+- **"Your followers can be told" says what it does.** Where a follower may not
+  be told something, they can still overhear a telling to someone else and join
+  in; the setting's description said they couldn't.
+
 ## 1.3.0
 
 - **Old news of what you'd done before.** Added to a playthrough under way,

@@ -3,6 +3,7 @@
    talk to every day), as their mill tells it. Built in C++ (Delivery::BuildTalk):
    up to a few fresh rumours, a gossip's freshest marked as most on their mind,
    and nothing at all for anyone travelling with the player. ADR-001, "Delivery". #}
+{% if length(get_rumourengine_wants_groups(actorUUID)) > 0 %}{% set re_noted = render_template("components\\rumourengine\\note_groups") %}{% endif %}
 {% set re_talk = get_rumourengine_talk(npc.UUID) %}
 {% if length(re_talk) > 0 %}
 {{ re_talk }}

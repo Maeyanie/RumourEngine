@@ -6,6 +6,7 @@
 #include "GossipStarter.h"
 #include "Harvest.h"
 #include "Mills.h"
+#include "Never.h"
 #include "Placements.h"
 #include "Promote.h"
 #include "OldNews.h"
@@ -127,6 +128,7 @@ namespace RumourEngine::Session {
                 }
                 Placements::Load();  // first: who lives where decides everyone's mills
                 Gossip::Load();  // before the rumours: who has heard one depends on these
+                Never::Load();
                 Rumours::Load();
                 Harvest::Load();
                 Quests::Load();
@@ -216,6 +218,7 @@ namespace RumourEngine::Session {
             Placements::Reset();
             Delivery::ResetParty();
             Gossip::Reset();
+            Never::Reset();
             Promote::Reset();
             Quests::Reset();
             OldNews::Reset();
@@ -246,6 +249,7 @@ namespace RumourEngine::Session {
         Placements::Reset();
         Delivery::ResetParty();
         Gossip::Reset();
+        Never::Reset();
         Promote::Reset();
         Quests::Reset();
         OldNews::Reset();

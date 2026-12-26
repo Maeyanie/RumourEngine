@@ -1,6 +1,7 @@
 #include "Papyrus.h"
 #include "Delivery.h"
 #include "Mills.h"
+#include "Never.h"
 #include "Rumours.h"
 #include "Session.h"
 #include "Text.h"
@@ -78,7 +79,7 @@ namespace RumourEngine::Papyrus {
         std::vector<RE::BSFixedString> GetRumoursFor(RE::StaticFunctionTag*, RE::Actor* actor, std::int32_t max) {
             std::vector<RE::BSFixedString> out;
             auto                           set = Mills::Current();
-            if (!set || !actor || Delivery::InPlayersCompany(actor)) return out;
+            if (!set || !actor || Delivery::InPlayersCompany(actor) || Delivery::NeverOf(actor) & Never::kKnow) return out;
             const auto* base = actor->GetActorBase();
             for (const auto& h : Rumours::InMills(set->MillsFor(actor), actor->GetFormID(), base ? base->GetFormID() : 0,
                                                   Rumours::Now(), static_cast<std::size_t>(std::max(1, max)))) {

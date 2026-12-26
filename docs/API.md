@@ -45,7 +45,8 @@ There are three ways in:
 - **JSON** carries anything structured, so fields can be added without
   breaking the ABI. Unknown fields are ignored, both ways.
 - **Threads.** Every function is safe from any thread. `AddRumour` returns at
-  once, and any LLM work happens later on RumourEngine's own threads.
+  once, and any LLM work happens later on RumourEngine's own threads. Who is
+  following the player is as of the last look, up to four seconds ago.
 - **Readiness.** Mill queries work from `kDataLoaded`. Everything about
   rumours fails until a save's database is open and SkyrimNet has settled its
   timeline, which happens a second or two after a load, or after the player
@@ -144,7 +145,11 @@ myguild = eager
 **Gossip scores** can be patched the same way: `<Name>_gossips.ini` is read
 after `gossips.ini`. `[Jobs]` is `FactionEditorID = score` (0 to 1, with
 `default` for people in none), and `[People]` is `Name = score` or an NPC's
-editor ID, which wins outright over their job and their bio.
+editor ID, which wins outright over their job and their bio. `[Never]` leaves
+people out: `who = start, know, tell` (any of the three), where who is a name,
+an NPC's editor ID, `faction:EditorID` or `group:Name` for a SkyrimNet NPC
+group. `start` covers memories only: a rumour you add yourself is told whoever
+it comes from.
 
 **A person's mills can change during play.** A dismissed follower who stays
 in another town for a game day moves into its mills there, and so does someone
@@ -505,7 +510,8 @@ with a teller also has `"teller": { "key", "form", "name" }`.
 going round their mills now: arrived, not stale, written, and got as far as
 them (see Who has heard it). Talk about them comes first, then their guild's
 or faction's, then the freshest. Someone in the player's party gets
-`[]`, because the party isn't in any mill while it travels. A version that
+`[]`, because the party isn't in any mill while it travels, and so does someone
+`gossips.ini` says never knows any. A version that
 isn't written yet is left out and requested, so it can appear on a later call.
 A rumour whose `known_better_by` lists them is left out, and so is one of
 RumourEngine's own about them, unless they're `absent` from it, when it waits

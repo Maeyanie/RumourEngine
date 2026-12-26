@@ -25,6 +25,7 @@ m1: spread yes; tell gist; interest 3; same new
 
 [ user ]
 {% set _npc = decnpc(screen_npc) %}
+{% if default(screen_note_groups, false) %}{% set re_noted = render_template("components\\rumourengine\\note_groups") %}{% endif %}
 Who: {{ screen_name }}, {{ _npc.gender }} {{ _npc.race }}. {{ screen_gossip }}
 Lives among: {{ screen_group }}
 {% if screen_back %}
