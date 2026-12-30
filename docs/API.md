@@ -174,6 +174,10 @@ talk, and the gossip starter can pick them to tell it as something they saw.
 The other subjects of a rumour from memories were there too (SkyrimNet had
 them nearby), and go by their own memory of it; someone the telling names who
 wasn't there is a subject marked `absent`, and the last to hear it.
+Someone else who was around (the player, a bystander), but whom the rumour
+doesn't name, can be picked to talk it over with its teller, as no news to
+either. The player's name in a request can be the game's or any of those in
+the `general.player_names` setting.
 
 ## C API
 
@@ -317,6 +321,7 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   "retell": true,                     // false: mills without a version get "text" word for word
   "retell_origin": false,             // true: the origin mills retell "text" too, as hop 0
   "fresh_days": 3.0,                  // optional: overrides the notability-based freshness
+  "due": 118.5,                       // optional: the game day what it's about is to happen; stale from then
   "delay_hours": 6.0,                 // optional: game hours before the origin mills know
   "happened": 112.5,                  // optional: the game day it happened, if that was earlier
   "heard_by": ["Skyrim.esm:0x01A694"],// optional: people who certainly know it, whatever their mill
@@ -376,6 +381,13 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   (by default, or `fresh_days`). When it is stale everywhere it retires. Once
   it has been told 3 times there in the player's hearing, gossips stop
   bringing it up unprompted. It stays in their bios until it goes stale.
+- **`due`** (added in 1.5.0) is for news of something still to come: a
+  wedding, a march, a deadline. It's a game day, as `happened` is. From then on
+  the rumour is stale in every mill, however lately it got there, and it
+  doesn't hop anywhere it would arrive after that. Where freshness runs out
+  sooner, that still counts. With `promote` left at `auto` it is never kept as
+  world knowledge: how it went is another story. An update that moves or drops
+  `due` works each mill's freshness out again. `GetRumour` gives it back.
 - **`secrecy`** keeps a rumour among the people who have it. A mill passes
   it on only if its readiest gossip rates above the secrecy, and a gossip
   only brings it up unprompted if they rate above it. Ratings come from jobs,
@@ -434,10 +446,12 @@ RumourEngineAPI::RegisterListener("ready,retired", OnRumourEvent, nullptr);
   whole list each time.
 - **Updating.** A second call with the same `source` and `key` while the
   rumour is live replaces its text, origin, versions and the rest. It keeps
-  the id and the mills it has reached, and freshness only grows. Retellings
-  are kept as long as `text` is unchanged; a new `text` drops them, to be
-  written again from it. Your own versions are always taken from the latest
-  request, so one left out goes.
+  the id and the mills it has reached, and freshness only grows (but see
+  `due`). Retellings are kept as long as `text` is unchanged; a new `text`
+  drops them, to be written again from it. Your own versions are always taken from the latest
+  request, so one left out goes. Who has heard it is kept too, even with a new
+  `text`, and people don't tell it again to those they heard it with, so send
+  what happened next as a rumour of its own, under a new key.
 - **`patch: true`** changes only what the request gives. Every other field
   keeps its stored value, and `versions` merges into the stored ones by key,
   with `null` removing one. Changing one faction's or hold's version touches

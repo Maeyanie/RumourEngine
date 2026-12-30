@@ -1,5 +1,6 @@
 #include "Delivery.h"
 #include "Gossip.h"
+#include "GossipStarter.h"
 #include "Mills.h"
 #include "Never.h"
 #include "Placements.h"
@@ -383,12 +384,23 @@ namespace RumourEngine::Delivery {
 
     /** The bio's line for what they'd tell next. Every turn sees it, so it says when: "given the
      *  chance" was taken as any turn, the middle of someone else's subject included. */
-    static std::string KeenLine(const std::string& name, const Rumours::Heard& h) {
+    static std::string KeenLine(const std::string& name, RE::FormID self, const Rumours::Heard& h) {
         const std::string keen = "Most on " + name + "'s mind just now, and worth ";
         const std::string when = " when the conversation reaches a natural pause, not in the middle of another subject";
-        if (h.own) return keen + "telling" + when + ", as " + name + " remembers it: " + h.text;
-        if (h.firstHand) return keen + "telling" + when + ", since " + name + " was there and saw it: " + h.text;
-        return keen + "bringing up" + when + ": " + h.text;
+        // The player may well be who they're talking to, and would be told their own fight as news, or what
+        // the two of them have heard told already.
+        std::string too;
+        if (h.playerThere || Rumours::HeardTogetherBefore(h.id, self, RE::PlayerCharacter::GetSingleton()->GetFormID())) {
+            if (const auto player = NameOf(RE::PlayerCharacter::GetSingleton()); !player.empty()) {
+                too = " (" + player + (h.playerThere ? " was there too" : " has heard it already") + ", so it's no news to them)";
+            }
+        }
+        if (h.own) return keen + "telling" + when + ", as " + name + " remembers it" + too + ": " + h.text;
+        if (h.firstHand) {
+            return keen + "telling" + when + ", since " + name + " was there and saw it" + too +
+                   (h.teller.empty() ? ": " : ", here in " + h.teller + "'s words: ") + h.text;
+        }
+        return keen + "bringing up" + when + too + ": " + h.text;
     }
 
     std::string BuildTalk(RE::Actor* actor) {
@@ -422,7 +434,7 @@ namespace RumourEngine::Delivery {
         auto line = [&](const Rumours::Heard& h) {
             if (pick && h.id == pick->id && !pick->firstHand) {
                 listed = true;
-                return "- " + KeenLine(name, h) + "\n";
+                return "- " + KeenLine(name, actor->GetFormID(), h) + "\n";
             }
             return h.aboutThem ? "- People are saying this about " + name + ": " + h.text + "\n" : "- " + h.text + "\n";
         };
@@ -450,18 +462,21 @@ namespace RumourEngine::Delivery {
             if (never & Never::kTell) md += name + " doesn't pass talk on, and never brings any of it up.\n";
             for (const auto& h : talk) md += line(h);
         }
-        if (pick && !listed) md += (md.empty() ? "" : "\n") + KeenLine(name, *pick) + "\n";
+        if (pick && !listed) md += (md.empty() ? "" : "\n") + KeenLine(name, actor->GetFormID(), *pick) + "\n";
         return md;
     }
 
     std::string BuildNews(RE::Actor* actor) {
+        // Someone who has just told something isn't put forward to start again. Their bio still marks
+        // what's on their mind: it is what they're telling right now.
+        if (actor && GossipStarter::Resting(actor->GetFormID())) return "";
         auto pick = PickTelling(actor, Rumours::Now());
         if (!pick) return "";
         // A pointer, not the story: the whole of it is in their bio.
         // The GameMaster and the speaker selector read it: only once nobody's mid-conversation.
         if (pick->firstHand) {
-            return "Also keen to tell about something they were there for, once nobody's in the middle of a conversation: " +
-                   Shorten(pick->text, 110);
+            return "Also keen to tell about something they were there for, once nobody's in the middle of a conversation" +
+                   (pick->teller.empty() ? ": " : ", here in " + pick->teller + "'s words: ") + Shorten(pick->text, 110);
         }
         return "Also keen to pass on the talk in " + PlaceOf(pick->mill) + ", once nobody's in the middle of a conversation: " +
                Shorten(pick->text, 110);

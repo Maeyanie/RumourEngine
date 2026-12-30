@@ -52,6 +52,9 @@ namespace RumourEngine::Rumours {
         Scope                           scope = Scope::Spread;
         bool                            retell = true;
         std::optional<double>           freshDays;
+        // The game day what it's about is to happen, for talk of a plan or an appointment. It's stale
+        // everywhere from then on, however lately it got there: people have moved on to how it went.
+        std::optional<double>           due;
         std::string                     promote = "auto";
         double                          created = 0.0;
         std::vector<Subject>            subjects;
@@ -61,6 +64,10 @@ namespace RumourEngine::Rumours {
         std::set<std::string>              givenFact;  // keys of `given` marked as_fact
         bool                               retellOrigin = false;  // the origin's version is written, not taken as given
         std::vector<Subject>               knownBetterBy;  // people a client gives a fuller account: left out of their talk
+        // Who was around when it happened, for one from a memory: whoever SkyrimNet had nearby, and the
+        // player for a follower's travels with them. Not a list of its tellers or its people, only of
+        // those it's no news to. Unset when it isn't known: another source's, or from before this was kept.
+        std::optional<std::vector<Subject>> present;
         // Whose own account `text` is, in the first person (the harvest's, from their memory): they
         // tell it themselves, and every mill has it retold. Kept in `origin` as "teller".
         std::optional<Subject>             teller;
@@ -104,7 +111,12 @@ namespace RumourEngine::Rumours {
         std::vector<RE::FormID> named;   // subjects this version names, by form
         bool         firstHand = false;  // they were there (FirstHand): not talk to them
         bool         own = false;        // and `text` is their own account, in the first person
+        bool         playerThere = false;  // so was the player, for one they were there for
+        std::string  teller;             // whose first-person account `text` is, for one they were there for that isn't their own
     };
+
+    /** When it goes stale in a mill it reached at `arrived`: its fresh days later, or once it's due. */
+    double FreshUntil(const Rumour& r, double arrived, double notability);
 
     /** Read the save's live rumours. Call once its database is open and settled. */
     void Load();
@@ -143,6 +155,17 @@ namespace RumourEngine::Rumours {
      *  one of RumourEngine's own rumours is about who was there. Never told it as talk. */
     bool KnowsFirstHand(std::int32_t id, RE::FormID formId);
 
+    /** They were there when it happened, as far as is known: what its teller was there for is no news
+     *  to them. Unlike KnowsFirstHand it answers for the player and for bystanders, whom the rumour
+     *  needn't name ("we fought our way through..."). */
+    bool WasThere(std::int32_t id, RE::FormID formId);
+
+    /** Keep who was around when a rumour's happening took place. Any thread. */
+    void SetPresent(std::int32_t id, const std::vector<RE::FormID>& who);
+
+    /** The text calls the player by one of their other names (general.player_names). */
+    bool NamesPlayerOtherwise(const std::string& text);
+
     /** A person's fixed roll for a rumour, in [0, 1): the same every time it is asked. `who` is
      *  Gossip::RollKey. */
     double HeardRoll(std::uint64_t who, std::int32_t id);
@@ -155,6 +178,17 @@ namespace RumourEngine::Rumours {
     /** A telling in the player's hearing: logged with everyone in earshot, who have all now heard it. */
     void NoteAiring(std::int32_t id, const std::string& mill, RE::FormID teller, RE::FormID listener,
                     const std::vector<RE::FormID>& earshot, double now);
+
+    /** Both were at a telling of it, by the save's airings: one told it, was told it, or was in earshot. So
+     *  each knows the other has heard it, as someone who wasn't there doesn't. By reference. Any thread. */
+    bool HeardTogether(std::int32_t id, RE::FormID a, RE::FormID b);
+
+    /** The same, but not while a telling may still be going on: one counts from its start, before a word
+     *  of it is written. */
+    bool HeardTogetherBefore(std::int32_t id, RE::FormID a, RE::FormID b);
+
+    /** They've told it, or heard it told. By reference. Any thread. */
+    bool WasAtTelling(std::int32_t id, RE::FormID who);
 
     /** Someone other than `asker` told this within the item cooldown. */
     bool AiredByOtherRecently(std::int32_t id, RE::FormID asker);
@@ -173,10 +207,16 @@ namespace RumourEngine::Rumours {
      *  it. Returns how many were added. Any thread. */
     int AddKnownBetter(const std::vector<std::pair<std::int32_t, RE::FormID>>& who);
 
+    /** Take anyone off a live rumour's known_better_by whom nothing says was there: not its teller,
+     *  on it from the start, in the party when the quest ended, nor in `seen` (rumour, SkyrimNet
+     *  UUID), whose own memories say so. Only RumourEngine's own rumours. Returns how many. */
+    int PruneKnownBetter(const std::set<std::pair<std::int32_t, std::uint64_t>>& seen);
+
     /** What they were there for and could tell first-hand: RumourEngine's own rumours whose
      *  known_better_by lists them (whose memory it is, a witness, the party when a quest ended),
-     *  fresh in one of their mills, freshest first. Their own is told as they told it, in the first
-     *  person; anyone else's is their mill's version, once it's written. Any thread. */
+     *  fresh in one of their mills, freshest first. All in the first telling: what their people make of
+     *  it is hearsay, and they saw it. Their own is in the first person; so may another's be, whose
+     *  account it is (`teller`). Any thread. */
     std::vector<Heard> FirstHand(const std::vector<std::string>& mills, RE::FormID self, RE::FormID selfBase, double now,
                                  std::size_t max);
 

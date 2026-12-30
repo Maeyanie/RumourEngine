@@ -90,6 +90,20 @@ namespace RumourEngine::Rumours {
         std::set<std::pair<std::int32_t, std::string>> g_heard;  // (rumour, actor key) in earshot of a telling
         // The same people by form, so a prompt decorator can ask without calling into SkyrimNet.
         std::set<std::pair<std::int32_t, RE::FormID>> g_heardForms;
+        // The tellings of each rumour, from the save's airings, as who was at them: the teller, the one told,
+        // and those in earshot. All of them know the others have heard it, and nobody else does. One list a
+        // telling, as the pairs would be many: a room of 17 makes 272.
+        using People = std::vector<RE::FormID>;
+        std::map<std::int32_t, std::vector<People>> g_tellings;
+
+        bool Among(const People& there, RE::FormID f) { return std::find(there.begin(), there.end(), f) != there.end(); }
+
+        /** Any telling of this rumour that `is` holds for. Call with g_lock held. */
+        template <class F>
+        bool AnyTelling(std::int32_t id, F is) {
+            const auto it = g_tellings.find(id);
+            return it != g_tellings.end() && std::any_of(it->second.begin(), it->second.end(), is);
+        }
 
         // Retired, and kept as world knowledge or about to be: what get_rumourengine_heard needs to
         // say who had heard them.
@@ -189,11 +203,27 @@ namespace RumourEngine::Rumours {
             return false;
         }
 
+        constexpr RE::FormID kPlayer = 0x14;
+
+        /** One of the player's other names (general.player_names) is in these words: the whole of it, as
+         *  its first word may be anything ("the Grey Wolf"). A single word of five letters or more counts
+         *  at one edit away too, as in TextNames. */
+        bool NamesPlayer(const std::vector<std::string>& words) {
+            const auto names = Settings::PlayerNames();
+            return std::any_of(names->begin(), names->end(), [&](const std::string& n) {
+                const auto parts = Words(n);
+                if (parts.empty()) return false;
+                if (std::search(words.begin(), words.end(), parts.begin(), parts.end()) != words.end()) return true;
+                return parts.size() == 1 && parts.front().size() >= 5 &&
+                       std::any_of(words.begin(), words.end(), [&](const std::string& w) { return WithinOneEdit(w, parts.front()); });
+            });
+        }
+
         std::vector<std::string> NamedSubjects(const std::string& text, const std::vector<Subject>& subjects) {
             std::vector<std::string> out;
             const auto               words = Words(text);
             for (const auto& s : subjects) {
-                if (!s.name.empty() && TextNames(words, s.name)) out.push_back(s.key);
+                if ((!s.name.empty() && TextNames(words, s.name)) || (s.formId == kPlayer && NamesPlayer(words))) out.push_back(s.key);
             }
             return out;
         }
@@ -227,7 +257,9 @@ namespace RumourEngine::Rumours {
             if (want.empty()) return out;
             if (auto* player = RE::PlayerCharacter::GetSingleton()) {
                 const char* n = player->GetDisplayFullName();
-                if (n && Lower(Text::FromGame(n)) == want) {
+                const auto  others = Settings::PlayerNames();
+                if ((n && Lower(Text::FromGame(n)) == want) ||
+                    std::any_of(others->begin(), others->end(), [&](const std::string& o) { return Lower(o) == want; })) {
                     out.push_back(player);
                     return out;
                 }
@@ -400,10 +432,6 @@ namespace RumourEngine::Rumours {
             return unique;
         }
 
-        double FreshDays(const Rumour& r, double notability) {
-            return r.freshDays ? *r.freshDays : Settings::BaseFreshDays() + Settings::FreshDaysPerNotability() * notability;
-        }
-
         /** The text a mill gets without retelling: the caller's version for that mill, else for its
          *  hold, else their "*" for everywhere else, else, when the caller asked for no retelling,
          *  the first telling. `fact` says whether the caller marked that version as_fact. */
@@ -453,6 +481,13 @@ namespace RumourEngine::Rumours {
             nlohmann::json out = nlohmann::json::array();
             for (const auto& s : r.knownBetterBy) out.push_back({ { "key", s.key }, { "form", s.formId }, { "name", s.name } });
             return out;
+        }
+
+        /** `present`, as stored. */
+        std::string PresentJson(const std::vector<Subject>& present) {
+            auto out = nlohmann::json::array();
+            for (const auto& s : present) out.push_back({ { "key", s.key }, { "form", s.formId } });
+            return out.dump();
         }
 
         /** Gone stale there: past its fresh days. Tellings only stop gossips raising it unprompted. */
@@ -526,6 +561,23 @@ namespace RumourEngine::Rumours {
             return nullptr;
         }
 
+        /** They were there when it happened. Call with g_lock held. */
+        bool WasThereLocked(const Rumour& r, RE::FormID self, RE::FormID base) {
+            if (r.teller && Is(*r.teller, self, base)) return true;
+            // Another mod's known_better_by is who it tells more fully itself, not who was there.
+            if (r.source != "RumourEngine") return false;
+            auto in = [&](const std::vector<Subject>& list) {
+                return std::any_of(list.begin(), list.end(), [&](const Subject& s) { return Is(s, self, base); });
+            };
+            if (in(r.knownBetterBy)) return true;
+            if (r.present) return in(*r.present);
+            // A quest's ending: the player it's about ended it. One from a memory, from before this was
+            // kept, can name the player for not having been there ("while they were away").
+            if (r.key.starts_with("mem:")) return false;
+            const Subject* about = SubjectFor(r, self, base);
+            return about && !about->absent;
+        }
+
         /** Whether the rumour has reached this person in this mill, where it has arrived. */
         bool HeardIn(const Rumour& r, const std::string& mill, const Presence& p, const Listener& who, const Mills::MillSet* set,
                      double now) {
@@ -597,6 +649,8 @@ namespace RumourEngine::Rumours {
         bool WorthPromoting(const Rumour& r, bool byRequest, const Mills::MillSet* set, double day) {
             if (!Settings::PromoteEnabled() || r.promote == "never") return false;
             if (r.promote == "always") return true;
+            // What was only going to happen: how it went is another story.
+            if (r.due) return false;
             // Its caller took it back: not something people go on knowing.
             if (byRequest) return false;
             // Old news is asked whatever its reach: a quest's local old news never leaves its town.
@@ -629,16 +683,19 @@ namespace RumourEngine::Rumours {
                                    { "retell_origin", r.retellOrigin }, { "known_better_by", KnownJson(r) },
                                    { "created", r.created }, { "topics", r.topics },     { "subjects", subjects },
                                    { "mills", mills } };
+            if (r.due) out["due"] = *r.due;
             if (r.teller) out["teller"] = { { "key", r.teller->key }, { "form", r.teller->formId }, { "name", r.teller->name } };
             return out;
         }
 
-        /** Write a rumour's subjects, presences and versions. Caller holds g_lock. */
-        void WriteDetails(sqlite3* db, const Rumour& r, double now) {
+        /** Write a rumour's subjects, presences and versions. Caller holds g_lock. An update writes them all
+         *  again, so each is dated from when it came to be, never from the writing: a reload that clears the
+         *  history takes back what is dated after the save, and the rumour would lose who it's about. */
+        void WriteDetails(sqlite3* db, const Rumour& r) {
             Stmt(db, "DELETE FROM rumour_subjects WHERE rumour_id = ?;").Bind(1, r.id).Run();
             for (const auto& s : r.subjects) {
                 Stmt(db, "INSERT OR REPLACE INTO rumour_subjects(rumour_id, subject, name, form_id, game_time, absent) VALUES(?,?,?,?,?,?);")
-                    .Bind(1, r.id).Bind(2, s.key).Bind(3, s.name).Bind(4, std::int64_t(s.formId)).Bind(5, now)
+                    .Bind(1, r.id).Bind(2, s.key).Bind(3, s.name).Bind(4, std::int64_t(s.formId)).Bind(5, r.created)
                     .Bind(6, std::int64_t(s.absent ? 1 : 0)).Run();
             }
             for (const auto& [mill, p] : r.mills) {
@@ -651,10 +708,31 @@ namespace RumourEngine::Rumours {
                 st.Bind(4, p.hops).Bind(5, p.notability).Bind(6, p.freshUntil).Bind(7, p.airings).Bind(8, p.arrived)
                     .Bind(9, p.decided).Run();
             }
+            // A telling that hasn't changed keeps its date and who wrote it. Any other here is the caller's
+            // own, or the first telling, which the mill has had since the rumour set out for it.
+            struct Written {
+                std::string                text;
+                std::optional<std::string> model;
+                double                     time = 0.0;
+            };
+            std::map<std::string, Written> before;
+            {
+                Stmt old(db, "SELECT mill, text, model, game_time FROM versions WHERE rumour_id = ?;");
+                old.Bind(1, r.id);
+                while (old.Row()) {
+                    before[old.S(0)] = { old.S(1), old.IsNull(2) ? std::nullopt : std::optional<std::string>(old.S(2)), old.D(3) };
+                }
+            }
             Stmt(db, "DELETE FROM versions WHERE rumour_id = ?;").Bind(1, r.id).Run();
             for (const auto& [mill, v] : r.versions) {
-                Stmt(db, "INSERT INTO versions(rumour_id, mill, text, names_subjects, model, game_time) VALUES(?,?,?,?,NULL,?);")
-                    .Bind(1, r.id).Bind(2, mill).Bind(3, v.text).Bind(4, nlohmann::json(v.names).dump()).Bind(5, now).Run();
+                const auto kept = before.find(mill);
+                const bool same = kept != before.end() && kept->second.text == v.text;
+                const auto stay = r.mills.find(mill);
+                Stmt       st(db, "INSERT INTO versions(rumour_id, mill, text, names_subjects, model, game_time) VALUES(?,?,?,?,?,?);");
+                st.Bind(1, r.id).Bind(2, mill).Bind(3, v.text).Bind(4, nlohmann::json(v.names).dump());
+                if (same && kept->second.model) st.Bind(5, *kept->second.model);
+                else st.Null(5);
+                st.Bind(6, same ? kept->second.time : stay != r.mills.end() ? stay->second.decided : r.created).Run();
             }
         }
 
@@ -700,6 +778,7 @@ namespace RumourEngine::Rumours {
         g_byKey.clear();
         g_heard.clear();
         g_heardForms.clear();
+        g_tellings.clear();
         g_aired.clear();
     }
 
@@ -709,6 +788,11 @@ namespace RumourEngine::Rumours {
         x *= 0x94D049BB133111EBull;
         x ^= x >> 29;
         return double(x & 0xFFFFFFFFull) / 4294967296.0;
+    }
+
+    double FreshUntil(const Rumour& r, double arrived, double notability) {
+        const double days = r.freshDays ? *r.freshDays : Settings::BaseFreshDays() + Settings::FreshDaysPerNotability() * notability;
+        return r.due ? std::min(arrived + days, *r.due) : arrived + days;
     }
 
     double Reach(double notability, double gossip, double days) {
@@ -726,6 +810,7 @@ namespace RumourEngine::Rumours {
         g_byKey.clear();
         g_heard.clear();
         g_heardForms.clear();
+        g_tellings.clear();
         g_aired.clear();
         g_promoted.clear();
         g_judged.clear();
@@ -812,7 +897,7 @@ namespace RumourEngine::Rumours {
 
             Stmt r(db, "SELECT id, source, key, origin, text, topics, notability, scope, retell, fresh_days, promote, game_time, given, "
                        "secrecy, known_better_by, retell_origin, retired_time, promoted_time, promoted_text, promotion_id, lasting, kept_local, "
-                       "lasting_here FROM rumours WHERE retired_time IS NULL OR promoted_time IS NOT NULL OR lasting_here IS NOT NULL;");
+                       "lasting_here, present, due FROM rumours WHERE retired_time IS NULL OR promoted_time IS NOT NULL OR lasting_here IS NOT NULL;");
             while (r.Row()) {
                 Rumour x;
                 x.id = static_cast<std::int32_t>(r.I(0));
@@ -831,6 +916,7 @@ namespace RumourEngine::Rumours {
                 x.scope = ParseScope(r.S(7)).value_or(Scope::Spread);
                 x.retell = r.I(8) != 0;
                 if (!r.IsNull(9)) x.freshDays = r.D(9);
+                if (!r.IsNull(24)) x.due = r.D(24);
                 x.promote = r.S(10);
                 x.created = r.D(11);
                 auto given = nlohmann::json::parse(r.S(12), nullptr, false);
@@ -848,6 +934,14 @@ namespace RumourEngine::Rumours {
                     }
                 }
                 x.retellOrigin = r.I(15) != 0;
+                if (!r.IsNull(23)) {
+                    x.present.emplace();
+                    if (const auto there = nlohmann::json::parse(r.S(23), nullptr, false); there.is_array()) {
+                        for (const auto& k : there) {
+                            if (k.is_object()) x.present->push_back({ k.value("key", ""), k.value("form", RE::FormID(0)), "" });
+                        }
+                    }
+                }
                 if (!r.IsNull(16) && r.IsNull(17)) {
                     // Turned down, with an answer on its towns.
                     x.promoted = r.D(16);
@@ -875,6 +969,9 @@ namespace RumourEngine::Rumours {
                 if (!x) continue;
                 x->subjects.push_back({ s.S(1), static_cast<RE::FormID>(s.I(3)), s.S(2), s.I(4) != 0 });
             }
+            // The count beside each mill is of its tellings, and those a reload took back don't count.
+            Stmt(db, "UPDATE rumour_mills SET airings = (SELECT COUNT(*) FROM airings a WHERE a.rumour_id = rumour_mills.rumour_id AND "
+                     "a.mill = rumour_mills.mill) WHERE airings > 0;").Run();
             Stmt m(db, "SELECT rumour_id, mill, parent_mill, hops, notability, fresh_until, airings, game_time, "
                        "COALESCE(arrived, game_time) FROM rumour_mills;");
             while (m.Row()) {
@@ -910,6 +1007,23 @@ namespace RumourEngine::Rumours {
                 const auto key = h.S(1);
                 if (const auto f = FormOfKey(key)) g_heardForms.insert({ id, f });
                 g_heard.insert({ id, key });
+            }
+            Stmt a(db, "SELECT rumour_id, teller, listener, earshot FROM airings;");
+            while (a.Row()) {
+                const auto id = static_cast<std::int32_t>(a.I(0));
+                if (!g_rumours.contains(id)) continue;
+                People there;
+                auto   add = [&](const std::string& key) {
+                    if (const auto f = FormOfKey(key); f && !Among(there, f)) there.push_back(f);
+                };
+                add(a.S(1));
+                add(a.S(2));
+                if (const auto near = nlohmann::json::parse(a.S(3), nullptr, false); near.is_array()) {
+                    for (const auto& k : near) {
+                        if (k.is_string()) add(k.get<std::string>());
+                    }
+                }
+                g_tellings[id].push_back(std::move(there));
             }
         });
         // Which versions are the caller's facts: those still as the caller gave them.
@@ -959,6 +1073,7 @@ namespace RumourEngine::Rumours {
                                    { "retell", r.retell },        { "promote", r.promote },  { "topics", r.topics },
                                    { "versions", GivenJson(r) },  { "retell_origin", r.retellOrigin } };
             if (r.freshDays) out["fresh_days"] = *r.freshDays;
+            if (r.due) out["due"] = *r.due;
             auto known = nlohmann::json::array();
             for (const auto& s : r.knownBetterBy) {
                 if (s.formId) known.push_back(s.formId);
@@ -1049,6 +1164,7 @@ namespace RumourEngine::Rumours {
         if (j.contains("fresh_days") && j["fresh_days"].is_number() && j["fresh_days"].get<double>() > 0) {
             r.freshDays = j["fresh_days"].get<double>();
         }
+        if (j.contains("due") && j["due"].is_number()) r.due = j["due"].get<double>();
         r.promote = j.contains("promote") && j["promote"].is_string() ? j["promote"].get<std::string>() : "auto";
         if (j.contains("topics") && j["topics"].is_array()) {
             for (auto& t : j["topics"]) {
@@ -1171,7 +1287,6 @@ namespace RumourEngine::Rumours {
         for (const auto& s : r.knownBetterBy) heardBy.push_back(s.key);
 
         const double now = Now();
-        const double fresh = FreshDays(r, r.notability);
         // When it happened, for news sent late: a new rumour starts then, and has spread since as if
         // it had been there all along. At most a month back.
         double start = now;
@@ -1212,7 +1327,8 @@ namespace RumourEngine::Rumours {
         }
         const bool revived = id && !target;
 
-        Rumour& out = target ? *target : r;
+        Rumour&    out = target ? *target : r;
+        const auto dueBefore = target ? target->due : std::nullopt;
         if (target) {
             out.text = r.text;
             out.origin = r.origin;
@@ -1222,6 +1338,7 @@ namespace RumourEngine::Rumours {
             out.scope = r.scope;
             out.retell = r.retell;
             out.freshDays = r.freshDays;
+            out.due = r.due;
             out.promote = r.promote;
             out.subjects = r.subjects;
             out.given = r.given;
@@ -1239,7 +1356,7 @@ namespace RumourEngine::Rumours {
                 p.decided = start;
                 p.arrived = start + delay;
             }
-            p.freshUntil = std::max(p.freshUntil, p.arrived + fresh);
+            p.freshUntil = std::max(p.freshUntil, FreshUntil(out, p.arrived, out.notability));
             p.notability = out.notability;
         }
         // A mill it reaches knows it from then, with no delay: the faction was told, or was there.
@@ -1249,7 +1366,7 @@ namespace RumourEngine::Rumours {
                 p.decided = start;
                 p.arrived = start;
             }
-            p.freshUntil = std::max(p.freshUntil, p.arrived + fresh);
+            p.freshUntil = std::max(p.freshUntil, FreshUntil(out, p.arrived, out.notability));
             p.notability = out.notability;
         }
         for (const auto& [m, from] : proclaimed) {
@@ -1260,8 +1377,13 @@ namespace RumourEngine::Rumours {
                 p.parent = from.first;
                 p.hops = 1;
             }
-            p.freshUntil = std::max(p.freshUntil, p.arrived + fresh);
+            p.freshUntil = std::max(p.freshUntil, FreshUntil(out, p.arrived, out.notability));
             p.notability = out.notability;
+        }
+        // A due day counts in every mill that has it. When an update gives, moves or drops one, each
+        // mill's time is worked out again from when it got there.
+        if (target && out.due != dueBefore) {
+            for (auto& [m, p] : out.mills) p.freshUntil = FreshUntil(out, p.arrived, p.notability);
         }
         // The origin mills tell it as given; elsewhere the caller's version, the retelling already
         // there if the story hasn't changed, or a retelling once someone there needs it.
@@ -1289,7 +1411,7 @@ namespace RumourEngine::Rumours {
             Stmt(db, "BEGIN;").Run();
             if (id) {
                 Stmt st(db, "UPDATE rumours SET origin = ?, text = ?, topics = ?, notability = ?, scope = ?, retell = ?, "
-                            "fresh_days = ?, promote = ?, given = ?, secrecy = ?, known_better_by = ?, retell_origin = ?, "
+                            "fresh_days = ?, promote = ?, given = ?, secrecy = ?, known_better_by = ?, retell_origin = ?, due = ?, "
                             "retired_time = NULL, promoted_time = NULL, promoted_text = NULL, promotion_id = NULL, lasting = NULL, "
                             "kept_local = 0, lasting_here = NULL WHERE id = ?;");
                 st.Bind(1, out.origin.dump()).Bind(2, out.text).Bind(3, nlohmann::json(out.topics).dump())
@@ -1297,11 +1419,14 @@ namespace RumourEngine::Rumours {
                 if (out.freshDays) st.Bind(7, *out.freshDays);
                 else st.Null(7);
                 st.Bind(8, out.promote).Bind(9, GivenJson(out).dump()).Bind(10, out.secrecy).Bind(11, KnownJson(out).dump())
-                    .Bind(12, out.retellOrigin ? 1 : 0).Bind(13, id);
+                    .Bind(12, out.retellOrigin ? 1 : 0);
+                if (out.due) st.Bind(13, *out.due);
+                else st.Null(13);
+                st.Bind(14, id);
                 ok = st.Run();
             } else {
                 Stmt st(db, "INSERT INTO rumours(source, key, origin, text, topics, notability, scope, retell, fresh_days, promote, given, "
-                            "game_time, secrecy, known_better_by, retell_origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);");
+                            "game_time, secrecy, known_better_by, retell_origin, due) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);");
                 st.Bind(1, out.source);
                 if (out.key.empty()) st.Null(2);
                 else st.Bind(2, out.key);
@@ -1311,6 +1436,8 @@ namespace RumourEngine::Rumours {
                 else st.Null(9);
                 st.Bind(10, out.promote).Bind(11, GivenJson(out).dump()).Bind(12, out.created).Bind(13, out.secrecy)
                     .Bind(14, KnownJson(out).dump()).Bind(15, out.retellOrigin ? 1 : 0);
+                if (out.due) st.Bind(16, *out.due);
+                else st.Null(16);
                 ok = st.Run();
                 if (ok) id = static_cast<std::int32_t>(sqlite3_last_insert_rowid(db));
             }
@@ -1318,7 +1445,7 @@ namespace RumourEngine::Rumours {
                 out.id = id;
                 // Brought back: it starts again from the origin, not from where it had got to.
                 if (revived) Stmt(db, "DELETE FROM rumour_mills WHERE rumour_id = ?;").Bind(1, id).Run();
-                WriteDetails(db, out, now);
+                WriteDetails(db, out);
                 for (const auto& k : heardBy) {
                     Stmt(db, "INSERT OR IGNORE INTO heard(rumour_id, actor, game_time) VALUES(?,?,?);").Bind(1, id).Bind(2, k).Bind(3, now).Run();
                 }
@@ -1358,7 +1485,7 @@ namespace RumourEngine::Rumours {
                      targets.size() == 1 ? targets.front() : fmt::format("{} mills", targets.size()),
                      heard > now ? fmt::format(" from day {:.2f}", heard)
                      : heard < now - 0.01 ? fmt::format(" since day {:.2f}", heard) : "",
-                     stored.text.substr(0, 120));
+                     stored.text);
         nlohmann::json mills = targets;
         Api::DispatchEvent("seeded", nlohmann::json{ { "type", "seeded" }, { "id", id }, { "source", stored.source },
                                                      { "key", stored.key }, { "updated", updated }, { "mills", mills },
@@ -1535,6 +1662,30 @@ namespace RumourEngine::Rumours {
         return about && !about->absent;
     }
 
+    bool WasThere(std::int32_t id, RE::FormID formId) {
+        RE::FormID base = 0;
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(formId); a && a->GetActorBase()) base = a->GetActorBase()->GetFormID();
+        std::lock_guard lk(g_lock);
+        auto            it = g_rumours.find(id);
+        return it != g_rumours.end() && WasThereLocked(it->second, formId, base);
+    }
+
+    void SetPresent(std::int32_t id, const std::vector<RE::FormID>& who) {
+        std::vector<Subject> list;
+        for (const auto f : who) {
+            if (!f || std::any_of(list.begin(), list.end(), [&](const Subject& s) { return s.formId == f; })) continue;
+            list.push_back({ ActorKey(f), f, "" });
+        }
+        const auto      text = PresentJson(list);
+        std::lock_guard lk(g_lock);
+        auto            it = g_rumours.find(id);
+        if (it == g_rumours.end()) return;
+        it->second.present = std::move(list);
+        Database::With([&](sqlite3* db) { Stmt(db, "UPDATE rumours SET present = ? WHERE id = ?;").Bind(1, text).Bind(2, id).Run(); });
+    }
+
+    bool NamesPlayerOtherwise(const std::string& text) { return NamesPlayer(Words(text)); }
+
     bool CertainlyHeard(std::int32_t id, RE::FormID formId) {
         auto       set = Mills::Current();
         const auto key = ActorKey(formId);
@@ -1558,6 +1709,11 @@ namespace RumourEngine::Rumours {
         if (p != it->second.mills.end()) p->second.airings++;
         for (const auto& k : keys) g_heard.insert({ id, k });
         for (auto f : earshot) g_heardForms.insert({ id, f });
+        People there = earshot;
+        for (auto f : { teller, listener }) {
+            if (f && !Among(there, f)) there.push_back(f);
+        }
+        g_tellings[id].push_back(std::move(there));
 
         Database::With([&](sqlite3* db) {
             Stmt(db, "BEGIN;").Run();
@@ -1574,6 +1730,27 @@ namespace RumourEngine::Rumours {
         });
         Api::DispatchEvent("aired", nlohmann::json{ { "type", "aired" }, { "id", id }, { "mill", mill }, { "teller", tellerKey },
                                                     { "listener", listenerKey }, { "earshot", keys } }.dump());
+    }
+
+    bool HeardTogether(std::int32_t id, RE::FormID a, RE::FormID b) {
+        std::lock_guard lk(g_lock);
+        return AnyTelling(id, [&](const People& there) { return Among(there, a) && Among(there, b); });
+    }
+
+    bool HeardTogetherBefore(std::int32_t id, RE::FormID a, RE::FormID b) {
+        // About as long as a telling and the talk that follows it.
+        constexpr auto kStillTelling = std::chrono::minutes(5);
+        {
+            std::lock_guard lk(g_lock);
+            const auto      it = g_aired.find(id);
+            if (it != g_aired.end() && std::chrono::steady_clock::now() - it->second.at < kStillTelling) return false;
+        }
+        return HeardTogether(id, a, b);
+    }
+
+    bool WasAtTelling(std::int32_t id, RE::FormID who) {
+        std::lock_guard lk(g_lock);
+        return AnyTelling(id, [&](const People& there) { return Among(there, who); });
     }
 
     bool AiredByOtherRecently(std::int32_t id, RE::FormID asker) {
@@ -1643,7 +1820,7 @@ namespace RumourEngine::Rumours {
             auto p = r.mills.find(m);
             if (p != r.mills.end()) {
                 if (p->second.arrived > now) continue;  // on its way; the witness will be there first, but no matter
-                const double until = now + FreshDays(r, p->second.notability);
+                const double until = FreshUntil(r, now, p->second.notability);
                 if (until > p->second.freshUntil) {
                     p->second.freshUntil = until;
                     refreshed.push_back(m);
@@ -1655,7 +1832,7 @@ namespace RumourEngine::Rumours {
             Presence np;
             np.arrived = np.decided = now;
             np.notability = r.notability;
-            np.freshUntil = now + FreshDays(r, np.notability);
+            np.freshUntil = FreshUntil(r, now, np.notability);
             r.mills[m] = np;
             bool fact = false;
             auto given = GivenFor(r, m, set.get(), &fact);
@@ -1781,6 +1958,50 @@ namespace RumourEngine::Rumours {
         return added;
     }
 
+    int PruneKnownBetter(const std::set<std::pair<std::int32_t, std::uint64_t>>& seen) {
+        constexpr double                                 kFromTheStart = 0.01;  // game days between a rumour and those on it when it was made
+        std::lock_guard                                  lk(g_lock);
+        std::vector<std::pair<std::int32_t, std::string>> gone;
+        Database::With([&](sqlite3* db) {
+            for (auto& [id, r] : g_rumours) {
+                if (r.source != "RumourEngine" || r.knownBetterBy.empty()) continue;
+                // Who was with the player when a quest ended; unknown for one from before that was kept.
+                std::set<RE::FormID> party;
+                bool                 partyKnown = !r.key.starts_with("quest:");
+                Stmt                 q(db, "SELECT detail FROM quest_endings WHERE rumour_id = ?;");
+                q.Bind(1, id);
+                if (!partyKnown && q.Row()) {
+                    const auto d = nlohmann::json::parse(q.S(0), nullptr, false);
+                    if (d.is_object() && d.contains("party") && d["party"].is_array()) {
+                        partyKnown = true;
+                        for (const auto& p : d["party"]) {
+                            if (const auto* f = ParseForm(p)) party.insert(f->GetFormID());
+                        }
+                    }
+                }
+                if (!partyKnown) continue;
+                std::string names;
+                std::erase_if(r.knownBetterBy, [&](const Subject& s) {
+                    if ((r.teller && (r.teller->key == s.key || (s.formId && r.teller->formId == s.formId))) || party.contains(s.formId)) return false;
+                    std::uint64_t uuid = 0;
+                    if (std::from_chars(s.key.data(), s.key.data() + s.key.size(), uuid).ec == std::errc{} && seen.contains({ id, uuid })) return false;
+                    Stmt h(db, "SELECT game_time FROM heard WHERE rumour_id = ? AND actor = ?;");
+                    h.Bind(1, id).Bind(2, s.key);
+                    if (!h.Row() || h.D(0) <= r.created + kFromTheStart) return false;
+                    names += (names.empty() ? "" : ", ") + s.name;
+                    return true;
+                });
+                if (names.empty()) continue;
+                gone.emplace_back(id, names);
+                Stmt(db, "UPDATE rumours SET known_better_by = ? WHERE id = ?;").Bind(1, KnownJson(r).dump()).Bind(2, id).Run();
+            }
+        });
+        for (const auto& [id, names] : gone) {
+            logger::info("Rumour #{}: nothing says {} was there, so they go by what they've heard of it", id, names);
+        }
+        return static_cast<int>(gone.size());
+    }
+
     std::vector<Heard> FirstHand(const std::vector<std::string>& mills, RE::FormID self, RE::FormID selfBase, double now,
                                  std::size_t max) {
         std::vector<Heard>                                out;
@@ -1801,10 +2022,12 @@ namespace RumourEngine::Rumours {
                     // The teller has it at once: the talk goes round their people only after
                     // harvest.delay_hours, while they're out telling it.
                     if (p == r.mills.end() || (!own && p->second.arrived > now) || Stale(p->second, now)) continue;
-                    // Their own, as they told it; anyone else's as their own people tell it, once written.
+                    // As it was first told, whoever they are: they saw it, and their people's version is
+                    // hearsay ("they're saying some bold Breton, something of that name..."). Not one kept
+                    // as the journal it came from, for the mills to put into words.
                     std::string              text = r.text;
                     std::vector<std::string> names;
-                    if (own) {
+                    if (own || r.teller || !r.retellOrigin) {
                         names = NamedSubjects(r.text, r.subjects);
                     } else if (auto v = r.versions.find(m); v != r.versions.end()) {
                         text = v->second.text;
@@ -1823,10 +2046,16 @@ namespace RumourEngine::Rumours {
                     h.airings = p->second.airings;
                     h.firstHand = true;
                     h.own = own;
+                    if (!own && r.teller) h.teller = r.teller->name;
+                    h.playerThere = WasThereLocked(r, kPlayer, 0);
                     for (const auto& s : r.subjects) {
                         if (std::find(names.begin(), names.end(), s.key) == names.end()) continue;
                         h.named.push_back(s.formId);
                         if (Is(s, self, selfBase)) h.aboutThem = true;
+                    }
+                    // A story from before that name of the player's was set doesn't have them as a subject.
+                    if (std::find(h.named.begin(), h.named.end(), kPlayer) == h.named.end() && NamesPlayer(Words(h.text))) {
+                        h.named.push_back(kPlayer);
                     }
                     out.push_back(std::move(h));
                     break;
@@ -1858,13 +2087,14 @@ namespace RumourEngine::Rumours {
             if (it == g_rumours.end()) continue;
             Rumour& r = it->second;
             if (r.mills.contains(a.mill) || static_cast<int>(r.mills.size()) >= maxMills) continue;
+            if (r.due && a.arrives >= *r.due) continue;  // it would get there too late to be news
             Presence p;
             p.decided = a.decided;
             p.arrived = a.arrives;
             p.notability = a.notability;
             p.hops = a.hops;
             p.parent = a.parent;
-            p.freshUntil = a.arrives + FreshDays(r, a.notability);
+            p.freshUntil = FreshUntil(r, a.arrives, a.notability);
             r.mills[a.mill] = p;
             bool fact = false;
             if (auto text = GivenFor(r, a.mill, set.get(), &fact)) {
@@ -1908,7 +2138,8 @@ namespace RumourEngine::Rumours {
             for (const auto& [m, p] : r.mills) {
                 // Hops, and origins added with a delay; otherwise an origin's arrival was the
                 // rumour being added.
-                const bool arrives = !p.parent.empty() || p.arrived > p.decided;
+                // Not a plan whose day came while the talk was still on its way.
+                const bool arrives = (!p.parent.empty() || p.arrived > p.decided) && p.arrived < p.freshUntil;
                 if (arrives && p.arrived > after && p.arrived <= upTo) out.emplace_back(id, m);
             }
         }

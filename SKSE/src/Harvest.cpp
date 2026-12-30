@@ -35,7 +35,7 @@ namespace RumourEngine::Harvest {
         constexpr const char* kSeedPrompt = "rumour_seed";      // the prompt, and its variant
         constexpr int         kEngagementMax = 100;
         constexpr std::size_t kMaxKnown = 6;     // live rumours offered as "the same talk"
-        constexpr std::size_t kMaxSubjects = 8;  // people a seed may say it is about
+        constexpr std::size_t kMaxSubjects = 16;  // people the writer is given for a memory: a busy tavern's worth
         constexpr int         kMaxAttempts = 3;  // failed screenings or seeds of a memory, then it is dropped
         constexpr RE::FormID  kPlayer = 0x14;
         // A memory RumourEngine wrote (someone remembering they told it), never harvested back.
@@ -118,9 +118,12 @@ namespace RumourEngine::Harvest {
         std::mutex                                     g_lock;
         std::atomic<unsigned>                          g_generation = 0;
         std::unordered_set<std::int64_t>               g_screened;     // memory ids, and those waiting to be seeded
+        // What each rumour is of: the events behind the memories it was written from, and when its teller
+        // formed them (for kSameStretchDays). Only those. A memory matched to it later covers a stretch of
+        // time of its own, and if that counted too, the next would match what lay near it, and the next: a
+        // day at home and at the tavern became one "happening", with the whole tavern as its witnesses.
         std::unordered_map<std::int64_t, std::int32_t> g_eventRumour;  // SkyrimNet event id -> the rumour it became
-        // Whose memories became which rumour, and when each was formed: for kSameStretchDays.
-        std::unordered_map<std::uint64_t, std::vector<std::pair<double, std::int32_t>>> g_ownerRumours;
+        std::unordered_map<std::uint64_t, std::vector<std::pair<std::int32_t, double>>> g_ownerRumours;
         std::map<std::int64_t, int>                    g_failures;
         double                                         g_lastSweep = -1.0;
         int                                            g_screening = 0;  // screening calls out
@@ -323,10 +326,14 @@ namespace RumourEngine::Harvest {
             std::lock_guard lk(g_lock);
             g_screened.insert(memory);
             g_failures.erase(memory);
-            if (rumour) {
+            if (!rumour) return;
+            const bool source = std::string_view(verdict) == "seeded";
+            if (source) {
                 for (auto e : events) g_eventRumour[e] = rumour;
-                if (actor && memoryDay >= 0.0) g_ownerRumours[actor].push_back({ memoryDay, rumour });
             }
+            // Its teller's other memories of it, folded in at the writing, have their events with the first's.
+            const bool folded = std::string_view(verdict) == "same_event" && events.empty();
+            if ((source || folded) && actor && memoryDay >= 0.0) g_ownerRumours[actor].emplace_back(rumour, memoryDay);
         }
 
         /** The memories folded into an accepted one: other witnesses' and the person's own. */
@@ -427,16 +434,17 @@ namespace RumourEngine::Harvest {
             std::vector<std::size_t> about;  // indexes into that memory's people
             std::vector<std::string> topics;
             std::vector<std::string> absent;  // names the writer says weren't there, lower case
+            std::string              plan;    // for news of a plan, when it's to happen: "today", "tomorrow", "3 days", "someday"
         };
 
         /** The seed writer's answer: a block per memory, "m1" then telling / about / topics lines, or skip. */
         std::map<std::size_t, Seed> ParseSeeds(std::string text) {
             if (auto t = text.rfind("</think>"); t != std::string::npos) text = text.substr(t + 8);
             static const std::regex head(R"(^\W*m\s*(\d+)\b\W*(.*)$)", std::regex::icase);
-            static const std::regex field(R"(^\W*(telling|about|absent|topics)\W*:\s*(.*)$)", std::regex::icase);
+            static const std::regex field(R"(^\W*(telling|about|absent|plan|topics)\W*:\s*(.*)$)", std::regex::icase);
             static const std::regex skipWord(R"(^\W*skip\b)", std::regex::icase);
             static const std::regex sKey(R"(\bs\s*(\d+)\b)", std::regex::icase);
-            static const std::regex fieldLine(R"(^\W*(telling|about|absent|topics)\b.*)", std::regex::icase);
+            static const std::regex fieldLine(R"(^\W*(telling|about|absent|plan|topics)\b.*)", std::regex::icase);
             std::map<std::size_t, Seed> out;
             std::optional<std::size_t>  cur;
             std::string                 last;
@@ -459,6 +467,8 @@ namespace RumourEngine::Harvest {
                         n = Lower(Trim(n));
                         if (!n.empty() && n != "none" && n != "nobody") s.absent.push_back(n);
                     }
+                } else if (name == "plan") {
+                    s.plan = Lower(Trim(value));
                 } else if (name == "topics") {
                     std::istringstream parts(value);
                     std::string        t;
@@ -498,6 +508,23 @@ namespace RumourEngine::Harvest {
                 t = Trim(t);
             }
             return out;
+        }
+
+        /** The game day news of a plan stops being news, from the writer's answer (no, today, tomorrow,
+         *  "3 days", someday) and the day of the memory: midday of the day it's to happen, or the end of the
+         *  memory's own day. Nullopt if it isn't a plan, or has no day: models call too much that has happened
+         *  a plan for "someday", and that would cut it short. */
+        std::optional<double> DueDay(const std::string& answer, double memoryDay, double now) {
+            auto has = [&](std::string_view w) { return answer.find(w) != std::string::npos; };
+            if (answer.empty() || answer.starts_with("no") || has("already")) return std::nullopt;
+            const double day = std::floor(memoryDay >= 0.0 ? memoryDay : now);
+            if (has("tomorrow")) return day + 1.5;
+            if (has("today") || has("tonight") || has("hour")) return day + 1.0;
+            if (const auto digit = answer.find_first_of("0123456789"); digit != std::string::npos) {
+                const double n = std::min(1000.0, std::strtod(answer.c_str() + digit, nullptr)) * (has("week") ? 7.0 : 1.0);
+                return n < 1.0 ? day + 1.0 : day + std::floor(n) + 0.5;
+            }
+            return std::nullopt;
         }
 
         // ---- Screening ----
@@ -615,7 +642,7 @@ namespace RumourEngine::Harvest {
                     continue;
                 }
                 if (v.spread < threshold || v.interest < minInterest) {
-                    logger::info("{}: kept to themselves; {}: {}", head, detail, OneLine(m.text).substr(0, 140));
+                    logger::info("{}: kept to themselves; {}: {}", head, detail, OneLine(m.text));
                     MarkWithStretch(m, "rejected", 0, p.uuid, detail, now);
                     continue;
                 }
@@ -634,7 +661,7 @@ namespace RumourEngine::Harvest {
                         continue;
                     }
                 }
-                logger::info("{}: accepted; {}: {}", head, detail, OneLine(m.text).substr(0, 140));
+                logger::info("{}: accepted; {}: {}", head, detail, OneLine(m.text));
                 Accepted a;
                 a.who = p;
                 a.who.memories.clear();
@@ -862,12 +889,13 @@ namespace RumourEngine::Harvest {
                             same->ownIds.push_back({ a.m.id, a.m.day });
                             same->ownIds.insert(same->ownIds.end(), a.ownIds.begin(), a.ownIds.end());
                             same->alsoTexts.push_back(a.m.text);
+                            // Another witness's aren't added: it isn't written from theirs (g_eventRumour).
+                            same->m.events.insert(same->m.events.end(), a.m.events.begin(), a.m.events.end());
                         } else {
                             same->alsoIds.push_back(a.m.id);
                             for (const auto& [id, day] : a.ownIds) same->alsoIds.push_back(id);
                         }
                         same->alsoIds.insert(same->alsoIds.end(), a.alsoIds.begin(), a.alsoIds.end());
-                        same->m.events.insert(same->m.events.end(), a.m.events.begin(), a.m.events.end());
                         continue;
                     }
                     if (batch.size() < max) batch.push_back(std::move(a));
@@ -904,7 +932,10 @@ namespace RumourEngine::Harvest {
                     forms.push_back(f);
                     names.push_back(n->second + note);
                 };
-                add(kPlayer, " (the player)");
+                std::string otherNames;
+                const auto  others = Settings::PlayerNames();
+                for (const auto& n : *others) otherNames += (otherNames.empty() ? ", also called " : " or ") + n;
+                add(kPlayer, " (the player" + otherNames + ")");
                 for (auto u : a.m.related) {
                     if (u == playerUuid || u == a.who.uuid) continue;
                     add(SkyrimNet::FormOf(u), "");
@@ -1015,9 +1046,23 @@ namespace RumourEngine::Harvest {
                         MarkFolded(a, "skipped", 0, "", now);
                         continue;
                     }
+                    // A plan is news until its day comes. One that came and went before it was harvested isn't.
+                    const auto due = DueDay(s->second.plan, a.m.day, now);
+                    if (due && *due <= now) {
+                        logger::info("Harvest: {}'s memory {} is of a plan ({}), and its day has passed; not telling it", a.who.name,
+                                     a.m.id, s->second.plan);
+                        MarkScreened(a.m.id, "skipped", 0, a.who.uuid, a.m.events, "its day had passed", now);
+                        MarkFolded(a, "skipped", 0, "", now);
+                        continue;
+                    }
                     json about = json::array();
                     for (auto k : s->second.about) {
                         if (k < r.subjects[i].size()) about.push_back(r.subjects[i][k]);
+                    }
+                    // Named by a name the game doesn't know them by, the player is still in it. Not checked for
+                    // the name it does know: that one may be a plain word, such as "Adventurer".
+                    if (Rumours::NamesPlayerOtherwise(s->second.telling) && std::find(about.begin(), about.end(), json(kPlayer)) == about.end()) {
+                        about.push_back(kPlayer);
                     }
                     // The one whose memory it is, and the witnesses whose memories were folded in, were
                     // there: they go by their own memories of it, so the talk stays out of their bios
@@ -1041,7 +1086,7 @@ namespace RumourEngine::Harvest {
                     }
                     // The telling is theirs, in the first person: they tell it themselves, and their own
                     // mills, like every other, have it retold as talk about what they told.
-                    const json request = { { "source", "RumourEngine" },
+                    json request = { { "source", "RumourEngine" },
                                            { "key", fmt::format("mem:{}", a.m.id) },
                                            { "text", s->second.telling },
                                            { "origin", { { "mills", a.who.mills }, { "teller", a.who.form } } },
@@ -1053,19 +1098,33 @@ namespace RumourEngine::Harvest {
                                            // Time for them to tell it around before their people are talking
                                            // about it; they can tell it themselves at once.
                                            { "delay_hours", Settings::HarvestDelayHours() } };
+                    if (due) request["due"] = *due;
                     std::string error;
                     const auto  rid = Rumours::Add(Text::Dump(request), error);
                     if (!rid) {
                         SeedFailed(std::move(a), "AddRumour: " + error, now);
                         continue;
                     }
+                    // Who else was around, named in it or not: what this one tells of it is no news to them.
+                    // SkyrimNet lists nobody for a follower's memories of the road, but the player was on it.
+                    std::vector<RE::FormID> around;
+                    if (a.who.back) around.push_back(kPlayer);
+                    for (auto u : a.m.related) {
+                        if (const auto f = SkyrimNet::FormOf(u); f && f != a.who.form) around.push_back(f);
+                    }
+                    const bool withPlayer = std::find(around.begin(), around.end(), kPlayer) != around.end();
+                    Rumours::SetPresent(rid, around);
                     std::string absentList, thereList;
                     for (const auto& n : absent) absentList += (absentList.empty() ? "" : ", ") + n;
                     for (const auto& n : wasThere) thereList += (thereList.empty() ? "" : ", ") + n;
-                    logger::info("Harvest: rumour #{} from {}'s memory {} (interest {:.2f}, {} other witness(es)){}", rid, a.who.name, a.m.id,
-                                 a.interest, a.witnesses.size(),
+                    logger::info("Harvest: rumour #{} from {}'s memory {} (interest {:.2f}, {} other witness(es), the player {}){}", rid, a.who.name,
+                                 a.m.id, a.interest, a.witnesses.size(), withPlayer ? "there" : "not there",
                                  (absentList.empty() ? std::string() : fmt::format("; names {}, who {} there", absentList, absent.size() == 1 ? "wasn't" : "weren't")) +
-                                     (thereList.empty() ? std::string() : fmt::format("; names {}, whom the writer puts there", thereList)));
+                                     (thereList.empty() ? std::string() : fmt::format("; names {}, whom the writer puts there", thereList)) +
+                                     (due ? fmt::format("; a plan ({}), so stale from day {:.2f}", s->second.plan, *due)
+                                      : s->second.plan.empty() || s->second.plan.starts_with("no")
+                                          ? std::string()
+                                          : fmt::format("; a plan with no day to it ({}), so fresh as long as any other", s->second.plan)));
                     MarkScreened(a.m.id, "seeded", rid, a.who.uuid, a.m.events, fmt::format("interest {:.2f}, spread {:.2f}, tell {}", a.interest, a.spread, a.everything ? "everything" : "gist"), now, a.m.day);
                     MarkFolded(a, "same_event", rid, "", now);
                     for (const auto& [f, mills] : a.witnesses) Rumours::Reinforce(rid, mills, f, now, true);
@@ -1127,6 +1186,7 @@ namespace RumourEngine::Harvest {
                 m.related = Numbers<std::uint64_t>(row, "related_actors");
 
                 // Another witness's memory of a happening that's already a rumour: theirs too, no call needed.
+                // One of hearing it told is screening's to say, as there may be more in it.
                 std::int32_t known = 0;
                 bool         byTime = false;
                 {
@@ -1139,7 +1199,7 @@ namespace RumourEngine::Harvest {
                     }
                     // Or another of their own memories from the same stretch of time became one.
                     if (auto it = g_ownerRumours.find(p.uuid); !known && m.day >= 0.0 && it != g_ownerRumours.end()) {
-                        for (const auto& [day, rid] : it->second) {
+                        for (const auto& [rid, day] : it->second) {
                             if (std::abs(day - m.day) <= kSameStretchDays) {
                                 known = rid;
                                 byTime = true;
@@ -1358,12 +1418,24 @@ namespace RumourEngine::Harvest {
 
     void Load() {
         std::unordered_set<std::int64_t>               screened;
-        std::unordered_map<std::int64_t, std::int32_t> events;
-        std::unordered_map<std::uint64_t, std::vector<std::pair<double, std::int32_t>>> owners;
-        std::set<std::pair<std::int32_t, std::uint64_t>>                                 wereThere;  // rumour, SkyrimNet UUID
+        decltype(g_eventRumour)                        events;
+        decltype(g_ownerRumours)                       owners;
+        std::set<std::pair<std::int32_t, std::uint64_t>>     wereThere;  // rumour, SkyrimNet UUID
+        /** A screened memory that is of a rumour, one way or another. */
+        struct Row {
+            std::int64_t              memory = 0;
+            std::int32_t              rumour = 0;
+            std::uint64_t             actor = 0;
+            double                    day = -1.0;
+            std::string               verdict;
+            bool                      judged = false;  // by the model, not matched to it
+            std::vector<std::int64_t> events;
+            bool                      there = false;
+        };
+        std::vector<Row> rows;
         Database::With([&](sqlite3* db) {
             sqlite3_stmt* st = nullptr;
-            if (sqlite3_prepare_v2(db, "SELECT memory_id, rumour_id, events, actor, memory_day, verdict FROM screened;", -1, &st, nullptr) !=
+            if (sqlite3_prepare_v2(db, "SELECT memory_id, rumour_id, events, actor, memory_day, verdict, detail FROM screened;", -1, &st, nullptr) !=
                 SQLITE_OK) {
                 return;
             }
@@ -1372,30 +1444,68 @@ namespace RumourEngine::Harvest {
                 const auto rid = sqlite3_column_int(st, 1);
                 auto*      actor = reinterpret_cast<const char*>(sqlite3_column_text(st, 3));
                 auto*      verdict = reinterpret_cast<const char*>(sqlite3_column_text(st, 5));
-                std::uint64_t uuid = 0;
-                if (rid && actor && *actor) {
+                if (!rid || !verdict) continue;
+                Row row;
+                row.memory = sqlite3_column_int64(st, 0);
+                row.rumour = rid;
+                row.verdict = verdict;
+                auto* detail = reinterpret_cast<const char*>(sqlite3_column_text(st, 6));
+                row.judged = detail && *detail;
+                if (actor && *actor) {
                     try {
-                        uuid = std::stoull(actor);
+                        row.actor = std::stoull(actor);
                     } catch (...) {
                     }
                 }
-                if (uuid && sqlite3_column_type(st, 4) != SQLITE_NULL) owners[uuid].push_back({ sqlite3_column_double(st, 4), rid });
-                // Their memory became the rumour, was of the happening behind it, or is of telling it:
-                // they were there. ("same" is the talk reaching them, which is hearsay to them too.)
-                if (uuid && verdict) {
-                    const std::string_view v = verdict;
-                    if (v == "seeded" || v == "same_event" || v == "own") wereThere.insert({ rid, uuid });
+                if (sqlite3_column_type(st, 4) != SQLITE_NULL) row.day = sqlite3_column_double(st, 4);
+                if (auto* text = reinterpret_cast<const char*>(sqlite3_column_text(st, 2))) {
+                    if (const auto j = json::parse(text, nullptr, false); j.is_array()) {
+                        for (const auto& e : j) {
+                            if (e.is_number_integer()) row.events.push_back(e.get<std::int64_t>());
+                        }
+                    }
                 }
-                auto* text = reinterpret_cast<const char*>(sqlite3_column_text(st, 2));
-                if (!rid || !text) continue;
-                const auto j = json::parse(text, nullptr, false);
-                if (!j.is_array()) continue;
-                for (const auto& e : j) {
-                    if (e.is_number_integer()) events[e.get<std::int64_t>()] = rid;
-                }
+                rows.push_back(std::move(row));
             }
             sqlite3_finalize(st);
         });
+        // Their memory became the rumour, went into it, or is of telling it: they were there, and the first
+        // two say what it is of. "same" is the talk reaching them. Up to 1.4.0 "same_event" was anyone whose
+        // memory led back to it through others' (g_eventRumour), so it's only believed where it matches the
+        // sources themselves.
+        std::set<std::pair<std::int32_t, std::int64_t>> of;  // rumour, event: two can share one
+        for (auto& r : rows) {
+            const bool source = r.verdict == "seeded";
+            const bool folded = r.verdict == "same_event" && r.events.empty();
+            r.there = source || folded || r.verdict == "own";
+            if (source) {
+                for (auto e : r.events) {
+                    events[e] = r.rumour;
+                    of.insert({ r.rumour, e });
+                }
+            }
+            if ((source || folded) && r.actor && r.day >= 0.0) owners[r.actor].emplace_back(r.rumour, r.day);
+        }
+        // One lately filed under a rumour that it isn't of was never looked at, and may hold a story of its own.
+        const double since = Rumours::Now() - Settings::HarvestWindowDays();
+        int          released = 0;
+        for (auto& r : rows) {
+            if (!r.there && r.verdict == "same_event") {
+                r.there = std::any_of(r.events.begin(), r.events.end(), [&](std::int64_t e) { return of.contains({ r.rumour, e }); });
+                if (const auto o = owners.find(r.actor); !r.there && r.actor && r.day >= 0.0 && o != owners.end()) {
+                    r.there = std::any_of(o->second.begin(), o->second.end(), [&](const auto& x) {
+                        return x.first == r.rumour && std::abs(x.second - r.day) <= kSameStretchDays;
+                    });
+                }
+            }
+            if (r.there && r.actor) wereThere.insert({ r.rumour, r.actor });
+            const bool unread = r.verdict == "same_event" ? !r.there : r.verdict == "same" && !r.judged;
+            if (unread && r.day >= since && screened.erase(r.memory)) ++released;
+        }
+        if (released) {
+            logger::info("Harvest: {} memories of the last {:.1f} days were filed under rumours they aren't of, and will be looked at", released,
+                         Settings::HarvestWindowDays());
+        }
         {
             std::lock_guard lk(g_lock);
             g_screened = std::move(screened);
@@ -1409,6 +1519,8 @@ namespace RumourEngine::Harvest {
         for (const auto& [rid, uuid] : wereThere) {
             if (const auto form = SkyrimNet::FormOf(uuid)) who.emplace_back(rid, form);
         }
+        // What says someone was there may have gone with a reload, or never have been so.
+        Rumours::PruneKnownBetter(wereThere);
         if (const int added = Rumours::AddKnownBetter(who); added > 0) {
             logger::info("Harvest: {} time(s), someone who was there now goes by their own memory of a live rumour, not the talk", added);
         }

@@ -50,7 +50,7 @@ SN_LOGS = MO2 + r"\overwrite\SKSE\Plugins\SkyrimNet\logs"
 MILLS_JSON = os.path.expanduser(r"~\Documents\My Games\Skyrim.INI\SKSE\RumourEngine_Mills.json")
 PROMPT = os.path.join(REPO, r"SKSE\Plugins\SkyrimNet\external\maeyanie.rumourengine\prompts\rumour_seed.prompt")
 PLAYER_FORM = 0x14
-MAX_SUBJECTS = 8  # Harvest.cpp kMaxSubjects
+MAX_SUBJECTS = 16  # Harvest.cpp kMaxSubjects
 
 # model -> reasoning effort (None leaves it out). Muse runs at medium as the user's config has it.
 DEFAULT_MODELS = {
@@ -241,7 +241,7 @@ def parse(text, want):
         if line.lower() == "skip":
             out[cur]["skip"] = True
             continue
-        f = re.match(r"(telling|about|topics)\s*:\s*(.*)$", line, flags=re.I)
+        f = re.match(r"(telling|about|plan|topics)\s*:\s*(.*)$", line, flags=re.I)
         if f:
             out[cur][f.group(1).lower()] = f.group(2).strip()
         elif "telling" in out[cur] and "about" not in out[cur]:
@@ -344,8 +344,8 @@ def report(items, runs, models, a, path, system):
             else:
                 ans = x["answer"]
                 extra = " *[%s]*" % "; ".join(x["flags"]) if x["flags"] else ""
-                L.append("- **%s:** %s%s  \n  about: %s; topics: %s" % (
-                    m, ans.get("telling", ""), extra, ans.get("about", "?"), ans.get("topics", "?")))
+                L.append("- **%s:** %s%s  \n  about: %s; plan: %s; topics: %s" % (
+                    m, ans.get("telling", ""), extra, ans.get("about", "?"), ans.get("plan", "?"), ans.get("topics", "?")))
         L.append("")
     L += ["## The system prompt", "", "```", system, "```"]
     with open(path, "w", encoding="utf-8") as f:

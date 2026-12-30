@@ -849,6 +849,18 @@ each memory it returns:
   is a cross-check.
 - `topics`: tags for the interest table.
 - `topic_line`: a few words for logs and the dashboard.
+- `plan`: *added after 1.4.0 (#7)*, "no", or when it's to happen for news
+  that is only of a plan (see [Lifecycle](#lifecycle)).
+
+*Changed after 1.4.0 (#7):* **the gist is still theirs.** A player reported
+tellings of "I heard..." from someone who had been aboard. For the gist the
+prompt had asked for what happened "as anyone might have noticed it", an
+onlooker's view; it asks now for what they'd tell someone they hardly know,
+and says "I heard" is only for what others told them. **Not confirmed as the
+cure:** the wording was rare on every model tried (2026-12-30: made-up memories
+like the reported ones, and 25 models, of which only two GPT ones did it at
+all, one of them once under the new wording). On the play save, all 5 tellings
+with "I heard" in them were of something heard.
 
 **`rumour_retell`** (chat; a cheap model) writes the version a mill hears from
 the version before it.
@@ -1096,8 +1108,70 @@ The **GossipStarter** follows FactionEngine's version:
   scene; talking with the player; asleep; busy by SkyrimNet), with how many
   checks: Mikael at the Bannered Mare told one rumour in hours of testing
   while the others there told dozens, and nothing said why.
-- **Cooldowns:** once per gossip per item, a minimum gap between starts, and a
+- **Who has told whom.** *Changed after 1.4.0:* the save's airings say, by
+  rumour, teller and listener, and nobody tells the same person the same thing
+  again. The session's list (once per gossip per item) was all there was, and a
+  load emptied it. *Found in play 2026-12-27:* after a reload that kept the
+  history, a follower was picked to tell the same listener the same story, and
+  said so: "I've told you this once already". On the play save 15 of 330
+  tellings were such repeats. For old talk's room check, someone who has told
+  an item to anyone has told it. `rumour_mills.airings`, the count beside each
+  mill, is worked out from the airings at every load, since a cleared history
+  took those rows back and not the count.
+  - **A telling is for the room.** *Added after 1.4.0 (the user's idea):* a
+    gossip told one person with another standing by, then turned to the other
+    with the same story. All who were at a telling now know that the others
+    have heard it, and none of them tells it to another
+    (`Rumours::HeardTogether`): the teller, the one told, and those in earshot.
+    It counts for the tellings already in a save. Kept as one list of people a
+    telling, as the airings are, not as pairs: a room of 17 would make 272.
+  - **Someone who wasn't there can't know,** and may tell any of them, though
+    whoever hasn't heard it comes first. A rule that nobody who had heard it was
+    ever told it again was tried for a session (2026-12-30), and the user
+    turned it down: the innkeeper wasn't in the room when the housecarl heard it.
+  - **Who was there.** Also those who were busy (in a scene, talking with the
+    player), unless asleep or in bed with someone, and party members left out of
+    the narration because `tell_party` doesn't allow it there. *Found in play
+    2026-12-30:* a housecarl heard a story told at the player's home, by
+    SkyrimNet's own record of the line, and was logged as not having.
+  - **The player is no exception.** #8 was a gossip telling the player the same
+    story again in a later session, "at least not by the same person". It
+    suggested telling the player nothing they'd heard from anyone; the user
+    turned that down, as each teller puts it their own way and the people around
+    answer differently. A gossip who told someone else in the player's hearing
+    has told the player too.
+  - **Run over the 355 tellings of the play save:** 41 to the player where there
+    had been 63, 20 of them of something heard from someone else, 19 to an NPC
+    who had heard it the same way, and 35 not told, where the gossip tries their
+    next story.
+  - **In the bio,** a story the player and its owner heard together is marked
+    "has heard it already, so it's no news to them". Not for the 5 minutes after
+    a telling, as one counts from its start and would be marked old while it's
+    being told.
+  - **Old talk's room check** goes by it too: a story holds old talk back only
+    for a gossip who hasn't been at a telling of it.
+- **Which story.** *Changed after 1.4.0 (#6):* the narration for something
+  the teller was there for always gives the story. Until then only a second
+  choice did, and the first left it to the bio's "most on X's mind". Of the
+  last 10 such tellings on the play save that got a line, 3 were of something
+  else (Tolfdir, meant to tell of Saarthal, never mentioned it). Talk they'd
+  only heard was left to the bio a day longer, having kept to its subject in all
+  10 that could be judged. Then Lynly Star-Sung, with the grain wagons marked as
+  most on her mind, twice told of the child asking about the Ratway, listed two
+  lines below. So every narration has the story now. A telling of the wrong one
+  isn't only odd: the other is logged as aired, and the one told isn't.
+- **Cooldowns:** once per gossip per item a session, a minimum gap between starts, and a
   per-item cooldown once it has been aired.
+  *Added after 1.4.0 (#5):* a gap of their own for whoever started the last
+  one, `starter.teller_cooldown_minutes` (5, a little over the 3 minutes
+  everyone waits; 0 is off). One NPC with four stories of his own told them
+  all in under an hour, being the only gossip near the player: it makes sense
+  that he'd keep talking, but not everyone wants it. Old talk counts as a
+  start and waits too, or it would only change the subject. Meanwhile the
+  GameMaster's line leaves them out, but their bio keeps marking what's on
+  their mind, as the story being told is read from there. What they still have
+  to tell counts as left for old talk's room check, as anything on a cooldown
+  does. Not kept in the save: a reload forgets it, as it does who told what.
 - **Airings are logged** with everyone in earshot, who have all now heard it.
   That log drives the overheard-arrival path and retirement.
 - **One starter only.** RumourEngine owns the starter for everyone. When
@@ -1207,6 +1281,57 @@ the others a rumour names.
   *Found in play 2026-12-04:* a gossip told a woman her own story, which she
   had told the gossip the day before, as talk about "some outlander woman":
   1.2.0 only kept the people a version names from being told it.
+- **Those it doesn't name.** *Added after 1.4.0 (#6).* The player is kept out
+  of the rule above so that talk about them still reaches them, and that let
+  first-hand stories through as well: "we fought two draugr lords" names
+  nobody, so a companion told the player their own fight as news. NPCs who
+  were around but unnamed had the same. So a harvested rumour keeps who was
+  there (`rumours.present`, schema 16): SkyrimNet's `related_actors`, and the
+  player for a returned follower's memories, as those of a trip's quests list
+  nobody. On the play save, 75 of 137 stories have the player on that list,
+  and they were there in every one. The text is no guide: "while X was away"
+  names the player for not being there.
+  - **It's talked over, not told** (*seen once in play by 1.5.0, for someone
+    wrongly down as having been there; not yet for a real one*): "X turns to Y to talk over something they
+    were both there for, no news to either of them". Only when nobody is close
+    to whom it would be news, and once: not after it has been told in their
+    hearing. The reporter's idea. Passing them over instead would have kept a
+    tavern keeper from ever telling her regulars about the night they all saw.
+  - **A story that names the listener** is still not told to them at all. It
+    is worded for other ears.
+  - **It isn't `known_better_by`,** whose people also tell it first-hand. A
+    whole tavern would have.
+- **Only its sources say what a rumour is of.** Another witness's memory is
+  matched by the SkyrimNet events it shares with the memories the rumour was
+  written from, or by the same person's stretch of time around them
+  (`g_eventRumour`, `g_ownerRumours`), and costs no call. *Up to 1.4.0* a
+  matched memory's own events counted as the rumour's too, so the next memory
+  matched through that one, and the next through it.
+  - *Found in play 2026-12-27:* a housemate who was at the table when a follower
+    told of Treva's Watch counted as having been at Treva's Watch. The first fix
+    told talk of a happening apart from the happening, and kept the chain.
+  - *Found in play 2026-12-30:* an announcement made at the player's home
+    had taken in the rest of that day, and by the evening an innkeeper who had
+    asked the player whether it was true "talked it over" as something she'd been
+    there for. On the play save, 116 of the 154 memories matched to a rumour
+    led to it only through others.
+  - **None of them was screened,** as a match saves the call, so whatever else
+    was in them was lost: 19 that day alone, with a scene the whole tavern had
+    watched.
+  - **Sharing any event is enough** when it's with a source: even those that
+    shared a tenth of theirs were of the same happening. A memory of hearing it
+    told isn't matched any more: screening decides, as there may be more in it.
+  - **At load,** a `same_event` is only believed where it matches the sources,
+    and `known_better_by` keeps only its teller, those on it from the start, the
+    party at a quest's end, and those whose memories say so. Memories formed
+    within `harvest.window_days` that were filed wrongly are screened after all.
+  - **The teller's bio** says when the player was there, as the player is
+    often who they're talking to, starter or not.
+- **The player's other names.** *Added after 1.4.0 (#6).* The game knows one
+  name for the player, and people in a save may use another. `general.player_names`
+  lists them; `NamedSubjects`, `PeopleByName` and the seed prompt's People line
+  go by them too. Matched whole, since the first word of one can be anything
+  ("the Grey Wolf"), where an NPC's first name counts alone.
 - **Nor tells it.** A witness a rumour names leaves the telling to the one
   whose story it is. Some would talk, but which can't be told, and someone who
   talks when they shouldn't is more jarring than someone who doesn't.
@@ -1306,6 +1431,25 @@ events everyone knows.
 - **Freshness:** a rumour is fresh in a mill for `fresh(r,h)` game days,
   longer the more notable it is. While fresh, it is shown in prompts and keeps
   spreading. Afterwards it is stale in that mill.
+- **A plan's day.** *Added after 1.4.0 (#7).* Freshness by age let "we march on
+  the castle tomorrow" be told as news after the battle. A rumour can have a day
+  it's due (`rumours.due`, schema 17; `due` in a request), and `FreshUntil` ends
+  its freshness there in every mill. A short `fresh_days`, the report's cheaper
+  idea, counts from each arrival, so a plan could still have been going round the
+  next town after it was over.
+  - **The day** is worked out from the writer's `plan` answer, counted from the
+    memory: midday of the day it's to happen, or midnight for the same day.
+    Midday since nobody knows the hour: the morning's talk of it still holds,
+    and by the evening it's mostly done. A memory harvested after that isn't
+    told.
+  - **Only plans with a day.** Given "someday", GLM Flash said it of 6 of 24
+    real memories, one of them a finished fight, and a plan with no day has no
+    moment to go stale at. Those keep the ordinary freshness.
+  - **Mistakes shorten a story.** One with a day in it for what's to follow (a
+    sale with the cart coming in three days, an accusation with a meeting set) is
+    often called a plan. A stricter wording that cured it lost most real plans
+    on GPT Luna, and that is the worse mistake.
+  - **Not kept as world knowledge** unless the caller says `always`.
 - **Retirement:** a rumour is retired when it is stale everywhere. It also goes
   stale early in a mill where it has been aired in the player's hearing
   `airings_until_stale` times: everyone there has heard it.
@@ -1518,6 +1662,17 @@ the actor, not the callers. Both could.
   - **Cleared:** on `SkyrimNet_TimelineResolved` with state "cleared", rows
     newer than the current game time are deleted, matching what SkyrimNet did
     to its own history.
+  - **The stamp is when a row came to be true,** not when it was last
+    written. *Up to 1.4.0* an update of a rumour wrote its subjects and
+    versions again stamped with the update, and FactionEngine patches its
+    rumours at every load. So clearing the history on an earlier save took them
+    off a rumour that stayed: on the play save (2026-12-27) one cleared reload
+    cost 13 subjects and 74 versions, with no rumour gone. A version came back
+    once someone needed it, at a call; a subject never did, so nobody asked
+    them if it was true, or held it back while they were near. Subjects take
+    the rumour's own day now, and a version keeps its day and author until its
+    text changes. An updated `text` isn't rolled back, being on the rumour's own
+    row.
   - **Kept:** with "kept", they stay.
 
 ## Public API
@@ -1600,6 +1755,7 @@ The `AddRumour` request:
     "mill:riften.court": "…"
   },
   "fresh_days": 3.0,                // optional override of the notability-based freshness
+  "due": 118.5,                    // optional: the game day what it's about is to happen; stale from then
   "delay_hours": 6.0,               // optional: game hours before the origin mills know (default 0);
                                     // add the rumour when the event happens, and the town still
                                     // hears it a while later. Hops, proclaimed arrivals and
@@ -1685,7 +1841,7 @@ ones:
 - `reach_base_rate` (0.5), `reach_gossip_rate` (2.0)
 - `retell.mode` (`lazy` / `eager`), and the `rumour_retell` variant for its
   model
-- `tell_player`, `tell_party`
+- `tell_player`, `tell_party`, `general.player_names` (empty)
 - `settle.hours` (24), `settle.max_days` (3), `settle.follower_harvest_max` (6)
 - `airings_until_stale`
 - `promote.enabled`, `promote.min_reach` (0.25), `promote.lasting` (0.35),
@@ -1694,6 +1850,7 @@ ones:
 - `quests.enabled`, `quests.heard` (0.5), `quests.notability` (0.7, without
   a decision provider), and the `rumour_quest` variant for its model
 - `starter_cooldown_seconds`, `item_cooldown_minutes`,
+  `starter.teller_cooldown_minutes` (5),
   `starter.quiet_seconds` (30), `starter.speaking_seconds` (15),
   `starter.player_quiet_seconds` (60), `starter.ask_subject_score` (0.7),
   `starter.same_table_score` (0.9), `reach.subject_share` (0.75)
@@ -2023,8 +2180,16 @@ C++ exists.
      is the one person who tells the first-person account, picked by the gossip
      starter as something they were there for, gossip or not ("Most on X's
      mind just now, and worth telling given the chance, as X remembers it").
-     A witness or the party at a quest's ending tells their own mill's
-     version, as someone who was there. Neither is told to anyone the version
+     A witness or the party at a quest's ending tells it as someone who was
+     there. *Until 1.4.0 in their own mill's version;* now in the first
+     telling, "here in X's words" when it's X's own account. Found in play
+     (2026-12-27): a follower who had been at Treva's Watch with the player,
+     and since settled in Solitude, told Solitude's version of it, "a bold
+     Breton, <the player's name> or something of that name". Drift is what
+     retelling is for, and wrong for someone who stood there. It also names
+     people as they were, so nobody is told their own story because their
+     town's version had lost the name. Only a quest kept as its journal, its
+     telling having failed, is still told as the mill put it. Neither is told to anyone the version
      names. Wherever the first telling stands in for a version others see (a
      retelling that fails, the "same talk" list for screening, promotion), it
      is prefixed "X has been telling everyone:". The seed panel's comparisons

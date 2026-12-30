@@ -1,5 +1,80 @@
 # Changelog
 
+## 1.5.0
+
+- **One gossip doesn't tell story after story.** After starting a telling,
+  the same person now waits 5 minutes before starting another, while others
+  can still talk ("Minutes before the same gossip starts again",
+  `starter.teller_cooldown_minutes`; 0 turns it off). Someone with several
+  stories of their own, alone near you, went on every 3 minutes, as
+  "Seconds between tellings" was the only wait
+  ([#5](https://github.com/Maeyanie/RumourEngine/issues/5)).
+- **People tell the story they set out to tell.** When a gossip started on
+  something, what they were told to say often didn't name the story, only that
+  they had one. About a third of the time, someone with a story of their own
+  told another of their memories instead, and now and then talk going round
+  came out as a different rumour. It always says which now
+  ([#6](https://github.com/Maeyanie/RumourEngine/issues/6)).
+- **Reloading doesn't strip older rumours.** With another mod updating its
+  rumours (FactionEngine does), clearing the history on an earlier save took
+  away who a rumour was about and the ways it was told, though the rumour
+  itself was older and stayed. Without the people, nobody could ask them
+  whether it was true, or keep it from their ears.
+- **Your own adventures aren't news to you.** Someone who had fought beside
+  you could tell you all about it as if you'd never heard, when the story said
+  "we" rather than your name. RumourEngine now keeps who was around when it
+  happened, and the teller talks it over with them as something they shared:
+  once, and only when there's nobody else to tell. That goes for you and for
+  bystanders, and for stories from now on. Their bio says when you were there,
+  too, so it needn't come up as news in conversation either (#6).
+- **Those who were there tell what happened, not what people say.** Someone
+  who saw it but whose story it wasn't, such as a companion at the end of one
+  of your quests, was given their town's retelling to pass on: "They're saying
+  some bold Breton, or something of that name..." about you, from someone who
+  had stood beside you. They go by the first telling now, and say whose words
+  they are when it's someone else's own account.
+- **A room is told once, not once per person in it.** A gossip could tell one
+  person a story with another standing by, then turn round and tell that one
+  too. Everyone at a telling, you and your followers included, now knows the
+  others there have heard it, and doesn't tell it to them again. Someone who
+  wasn't there doesn't know, and may still tell them, in their own words. When
+  you've heard a story together with someone, their bio says so, so it needn't
+  come up as news in conversation either.
+- **Nobody tells the same person the same thing twice.** Who had told whom was
+  forgotten at every load, though the save's records had it, so a gossip could
+  start the same story again on the same listener after a reload, you included,
+  and say themselves that they'd told it already
+  ([#8](https://github.com/Maeyanie/RumourEngine/issues/8)). How often a story
+  has been told is counted from those records too, so tellings a reload took
+  back no longer wear it out.
+- **Memories aren't filed under stories they have nothing to do with.** A
+  memory that overlapped one a rumour came from was counted as being of the
+  same event, and then so was any that overlapped that one, and so on through
+  the day. A morning at home could take in the whole tavern by the evening:
+  people who had only heard the story were taken for witnesses and told it as
+  their own, and none of those memories was ever looked at for a rumour of its
+  own. Now only the memories a rumour was written from count. When a save
+  loads, wrong marks are taken off, and memories of the last two days that were
+  passed over this way are looked at after all, so expect a few more rumours.
+- **A plan stops being news once its day has come.** "We're going to march on
+  the castle" was still told as news after the battle, for as long as any other
+  story. When someone's story is only of a plan with a day to it, it now goes
+  stale at midday of that day, everywhere at once, and isn't kept as world
+  knowledge. Stories no longer say "tomorrow" or "tonight" either, since they
+  are told for days. Plans with no day given are talked about as before, as are
+  those from before this version
+  ([#7](https://github.com/Maeyanie/RumourEngine/issues/7)).
+- **First-hand stories sound more like it.** The writer is told to keep "I
+  heard" for what someone was told, and to have people who were there say so,
+  even when they only give the gist (#7).
+- **For mods:** a request can give the day its news is to happen (`due`), and
+  the rumour is stale everywhere from then.
+- **Names you go by.** "Your other names" (`general.player_names`) takes the
+  names people know you by when they aren't your character's, so a story that
+  uses one is known to be about you (#6).
+- **The log has the whole story.** Memories the harvest looks at, new rumours and
+  tellings are written out in full, where they were cut off after a line or so.
+
 ## 1.4.0
 
 - **Leave people out of the talk.** A new `[Never]` section in `gossips.ini`

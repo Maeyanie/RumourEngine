@@ -12,6 +12,7 @@ The answer is a block per memory, which Harvest.cpp parses:
   telling: ...
   about: s1, s3
   absent: Farengar
+  plan: no
   topics: crime, money
 or "skip". `about` keys are per memory (the People line); the DLL checks names
 in the telling itself, so `about` only says who it concerns. `absent` names
@@ -20,6 +21,11 @@ hear it last, but only the ones it also finds named in the telling and off the
 People line, so a wrong name costs nothing. (SkyrimNet's related_actors, the
 People line, misses people in a follower's trip summary: Aela's named Kindrick
 and Hulda, both there, as absent until the writer was asked, 2026-12-06.)
+`plan` is "no", or when it's to happen: DueDay in Harvest.cpp turns that into the
+game day the talk goes stale, however far it has got by then. Worded to catch
+every plan on seven models (2026-12-30); a stricter wording, for a deal with the
+goods still to come, made GPT Luna miss most plans. Named `due`, it drew a date
+from any memory that mentioned one.
 How much each owner would tell (everything, or the gist) is screening's tell_m<k> answer,
 judged from their profile, so discretion is per character.
 
@@ -40,12 +46,15 @@ For each one write:
 - telling: what happened, as the person who remembers it would tell it to the people around them. In their own voice, first person ("I", "me", "we"), one to three plain sentences: who did what, to whom, where. No quotation marks, no commentary.
 - about: the keys (s1, s2, ...) of the people the telling is about, or none.
 - absent: the names of anyone the telling names who wasn't there when it happened (talked about, written to, or somewhere else), or none. Someone the memory shows there, a listed person or not, is not absent.
+- plan: is this news of a plan, which nobody would tell any more once it has been carried out ("we're going to march on the fort", "the two of them are to be wed")? Then say when that will be, counted from the memory: today, tomorrow, a number of days (3 days), or someday if the memory doesn't say. If the telling would still be worth telling afterwards, because something in it has already been done, said in anger, sold or agreed, answer no.
 - topics: up to three of: violence, crime, death, romance, money, trade, politics, war, magic, religion, monsters, travel, family, scandal, the_player.
 
 How to write the telling:
+- When the memory has them there, they tell it as something they saw or did ("I saw", "we went", "our house"), never as talk that reached them. "I heard" is only for what someone else told them about.
 - Say what happened plainly. A euphemism or a hint becomes a different story at every retelling, so name the deed: "paid", "stole", "struck", "slept with", "threatened".
 - Use names only as the memory has them. Someone it doesn't name stays unnamed ("a Breton traveller", "a sharp-eyed woman"). The person who remembers it is "I", never their own name.
-- Follow "How much they'd tell". With everything, keep the juicy details, intimate ones included. With only the gist, say what happened as anyone might have noticed it, and leave out the intimate details, their own feelings and anything said in confidence. Either way, leave out their private plans and worries.
+- Follow "How much they'd tell". With everything, keep the juicy details, intimate ones included. With only the gist, tell it as they would to someone they hardly know: still their own account, but without the intimate details, their own feelings or anything said in confidence. Either way, leave out their private plans and worries.
+- It is told again for days, so leave out "today", "tonight" and "tomorrow": "we're going to march on the fort", not "we march on the fort tomorrow".
 - Keep it true to the memory. Don't add deaths, magic, dragons or motives that aren't there.
 
 If a memory holds nothing anyone would repeat, answer skip for it instead.
@@ -55,6 +64,7 @@ m1
 telling: ...
 about: s1, s2
 absent: none
+plan: no
 topics: crime, money
 m2
 skip

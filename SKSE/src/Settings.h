@@ -24,6 +24,9 @@ namespace RumourEngine::Settings {
     /** Write every mill and its members to the log, as well as the summary. */
     bool DumpMills();
 
+    /** Other names the player goes by, besides the one the game has (general.player_names). Any thread. */
+    std::shared_ptr<const std::vector<std::string>> PlayerNames();
+
     /** Log what the prompt decorators render, whenever it changes for an NPC. */
     bool LogPrompts();
 
@@ -36,6 +39,8 @@ namespace RumourEngine::Settings {
     bool StarterEnabled();
     int  StarterCooldownSeconds();
     int  ItemCooldownMinutes();
+    /** Real minutes after someone starts a telling before they start another; 0 for no wait of their own. */
+    int  TellerCooldownMinutes();
     /** Real seconds after any line, the party's chatter included, before a telling may start: its
      *  speaker may still be saying it. */
     double StarterSpeakingSeconds();

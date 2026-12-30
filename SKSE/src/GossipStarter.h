@@ -11,7 +11,8 @@
 //   - the look registers a direct_narration with the gossip as speaker. What is
 //     said comes from the gossip's bio, which puts the same item first.
 // Never into a conversation, a scene (vanilla, OStim or SexLab), combat, a menu, or anyone busy. Once per
-// gossip per item, and a minimum gap between starts.
+// gossip per item, and a minimum gap between starts: one for everybody, and a longer one for whoever
+// started the last, so that someone with a lot to tell leaves room for others.
 //
 // Who may be told follows starter.tell_player and starter.tell_party: being
 // picked as the listener is an interruption, and a follower told something on
@@ -21,6 +22,10 @@ namespace RumourEngine::GossipStarter {
 
     void Start();
     void Stop();
+
+    /** They started a telling less than starter.teller_cooldown_minutes ago, and start no other until
+     *  that's up. By reference. Any thread. */
+    bool Resting(RE::FormID ref);
 
     /** A save was loaded: forget who has told what, and let the world settle first. */
     void Reset();

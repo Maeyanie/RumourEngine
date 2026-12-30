@@ -1,6 +1,6 @@
 plugin:
   name: RumourEngine
-  version: "1.4.0"
+  version: "1.5.0"
   description: "Rumour mills: groups of people rumours spread between, retold as they go"
   icon: "\U0001F5E3"
 
@@ -33,6 +33,13 @@ schema:
       type: "bool"
       description: "Build the rumour mills and keep each save's rumours. Off, RumourEngine does nothing at all. Takes effect at the next game start."
       defaultValue: true
+      category: "General"
+
+    - name: "Your other names"
+      path: "general.player_names"
+      type: "string"
+      description: "Other names people know you by, separated by commas, if they aren't the one the game has: Raven, the Grey Wolf. A story that uses one of them is then known to be about you, so people who were there with you don't tell it to you as news. Leave it empty if everyone uses your character's name."
+      defaultValue: ""
       category: "General"
 
     - name: "Smallest mill"
@@ -76,6 +83,15 @@ schema:
       defaultValue: 180
       min: 30
       max: 3600
+      category: "Gossip"
+
+    - name: "Minutes before the same gossip starts again"
+      path: "starter.teller_cooldown_minutes"
+      type: "int"
+      description: "Real minutes after someone starts telling something before they start telling anything else, so that others get a turn. They still answer, and join in. Raise it if one person near you goes from story to story. It only counts when it's longer than 'Seconds between tellings', which is for everyone. 0 turns it off."
+      defaultValue: 5
+      min: 0
+      max: 240
       category: "Gossip"
 
     - name: "Minutes before a story is told again"

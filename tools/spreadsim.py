@@ -289,12 +289,15 @@ def simulate(G, r, k_from, k_to, dt, s):
                 if n < s.floor:
                     continue
                 arrives = t + delay
+                if r.get("due") is not None and arrives >= r["due"]:
+                    continue  # it would get there too late to be news
                 r["mills"][to] = {"decided": t, "arrived": arrives, "n": n, "hops": src["hops"] + 1, "parent": g,
-                                  "edge": e["kind"], "fresh_until": arrives + fresh_days(r, n, s)}
+                                  "edge": e["kind"], "fresh_until": fresh_until(r, arrives, n, s)}
 
 
-def fresh_days(r, n, s):
-    return r["fresh_days"] if r.get("fresh_days") is not None else s.base_fresh + s.fresh_per_n * n
+def fresh_until(r, arrived, n, s):
+    days = r["fresh_days"] if r.get("fresh_days") is not None else s.base_fresh + s.fresh_per_n * n
+    return min(arrived + days, r["due"]) if r.get("due") is not None else arrived + days
 
 
 def origin_mills(G, origin):
@@ -354,18 +357,18 @@ def run(G, requests, rid, now, until, s):
         r["secrecy"] = min(1.0, max(0.0, merged.get("secrecy", 0.0)))
         r["scope"] = merged.get("scope", "spread")
         r["fresh_days"] = merged.get("fresh_days")
+        r["due"] = merged.get("due")
         if r["scope"] == "proclaimed":
             raise SystemExit("proclaimed rumours are scheduled, not simulated; not modelled here")
         happened = merged.get("happened", now)
         start = min(now, max(now - 30.0, happened))
         delay = merged.get("delay_hours", 0.0) / 24.0
-        fresh = fresh_days(r, r["notability"], s)
         before = len(r["mills"])
         for m, d, how in [(m, delay, "origin") for m in origin_mills(G, merged["origin"])] + \
                          [(m, 0.0, "reach") for m in merged.get("reach", []) if m in G.mills]:
             p = r["mills"].setdefault(m, {"decided": start, "arrived": start + d, "hops": 0, "parent": "",
                                           "edge": how, "fresh_until": 0.0})
-            p["fresh_until"] = max(p["fresh_until"], p["arrived"] + fresh)
+            p["fresh_until"] = max(p["fresh_until"], fresh_until(r, p["arrived"], r["notability"], s))
             p["n"] = r["notability"]
         added = len(r["mills"]) > before
         if start < now and r["scope"] == "spread" and (not updated or added):

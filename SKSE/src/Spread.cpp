@@ -206,10 +206,6 @@ namespace RumourEngine::Spread {
         double                 g_dt = 0.0;
         std::unique_ptr<Graph> g_graph;
 
-        double FreshDays(const Rumours::Rumour& r, double n) {
-            return r.freshDays ? *r.freshDays : Settings::BaseFreshDays() + Settings::FreshDaysPerNotability() * n;
-        }
-
         /** Simulate ticks (from, to]: the hops decided, in order. */
         std::vector<Rumours::Arrival> Simulate(const Graph& G, std::vector<Rumours::Rumour>& rumours, std::int64_t from,
                                                std::int64_t to, double dt) {
@@ -290,6 +286,7 @@ namespace RumourEngine::Spread {
                             a.arrives = t + delay;
                             a.notability = n;
                             a.hops = from.hops + 1;
+                            if (r.due && a.arrives >= *r.due) continue;  // it would get there too late to be news
                             out.push_back(a);
 
                             Rumours::Presence p;
@@ -298,7 +295,7 @@ namespace RumourEngine::Spread {
                             p.notability = n;
                             p.hops = a.hops;
                             p.parent = g;
-                            p.freshUntil = a.arrives + FreshDays(r, n);
+                            p.freshUntil = Rumours::FreshUntil(r, a.arrives, n);
                             r.mills[o.to] = p;
                         }
                     }

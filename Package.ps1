@@ -7,6 +7,9 @@
 #   .\Package.ps1 -Build    # build the scripts and the DLL first
 #
 # The version is the layer manifest's. Entries use forward slashes, as mod managers expect.
+# Windows PowerShell 5 would write them with backslashes, so this needs PowerShell 7.
+
+#Requires -Version 7
 
 param(
     [switch]$Build
@@ -25,7 +28,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 $deployArgs = @{ Target = $stage; LoreTarget = "" }
 if ($Build) { $deployArgs.Build = $true }
 & "$Root\Deploy.ps1" @deployArgs
-if ($LASTEXITCODE -ne 0) { exit 1 }
+if ($LASTEXITCODE) { exit 1 }  # unset, in a fresh shell, is no failure
 
 $out = "$Root\Output\RumourEngine-$version.zip"
 if (Test-Path $out) { Remove-Item $out -Force }

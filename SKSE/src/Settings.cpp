@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "Ini.h"
 #include "SkyrimNet.h"
 
 #include <algorithm>
@@ -38,6 +39,28 @@ namespace RumourEngine::Settings {
             return TellWhere::Taverns;
         }
 
+        std::mutex                                      g_namesLock;
+        std::string                                     g_namesText;  // as set, to parse it only when it changes
+        std::shared_ptr<const std::vector<std::string>> g_names = std::make_shared<const std::vector<std::string>>();
+
+        /** "Raven, the Grey Wolf" as a list. */
+        void ReadPlayerNames() {
+            const auto      text = SkyrimNet::Setting("general.player_names", "");
+            std::lock_guard lk(g_namesLock);
+            if (text == g_namesText) return;
+            g_namesText = text;
+            std::vector<std::string> out;
+            std::string_view         rest = text;
+            while (!rest.empty()) {
+                const auto comma = rest.find(',');
+                auto       name = Ini::Trim(rest.substr(0, comma));
+                if (!name.empty()) out.push_back(std::move(name));
+                rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+            }
+            logger::info("Settings: the player has {} other name(s)", out.size());
+            g_names = std::make_shared<const std::vector<std::string>>(std::move(out));
+        }
+
         std::atomic<bool>      g_enabled = true;
         std::atomic<int>       g_millFloor = 4;
         std::atomic<bool>      g_dumpMills = true;
@@ -47,6 +70,7 @@ namespace RumourEngine::Settings {
         std::atomic<bool>      g_starterEnabled = true;
         std::atomic<int>       g_starterCooldown = 180;
         std::atomic<int>       g_itemCooldown = 15;
+        std::atomic<int>       g_tellerCooldown = 5;
         std::atomic<double>    g_speakingSeconds = 15.0;
         std::atomic<double>    g_quietSeconds = 30.0;
         std::atomic<double>    g_playerQuietSeconds = 60.0;
@@ -108,6 +132,7 @@ namespace RumourEngine::Settings {
 
     void Refresh() {
         g_enabled = ReadBool("general.enabled", true);
+        ReadPlayerNames();
         g_millFloor = ReadInt("mills.floor", 4);
         g_dumpMills = ReadBool("debug.dump_mills", true);
         g_logPrompts = ReadBool("debug.log_prompts", false);
@@ -116,6 +141,7 @@ namespace RumourEngine::Settings {
         g_starterEnabled = ReadBool("starter.enabled", true);
         g_starterCooldown = ReadInt("starter.cooldown_seconds", 180);
         g_itemCooldown = ReadInt("starter.item_cooldown_minutes", 15);
+        g_tellerCooldown = std::clamp(ReadInt("starter.teller_cooldown_minutes", 5), 0, 240);
         g_speakingSeconds = std::clamp(ReadDouble("starter.speaking_seconds", 15.0), 0.0, 120.0);
         g_quietSeconds = std::clamp(ReadDouble("starter.quiet_seconds", 30.0), 0.0, 300.0);
         g_playerQuietSeconds = std::clamp(ReadDouble("starter.player_quiet_seconds", 60.0), 0.0, 600.0);
@@ -185,6 +211,11 @@ namespace RumourEngine::Settings {
     bool      StarterEnabled() { return g_starterEnabled; }
     int       StarterCooldownSeconds() { return g_starterCooldown; }
     int       ItemCooldownMinutes() { return g_itemCooldown; }
+    std::shared_ptr<const std::vector<std::string>> PlayerNames() {
+        std::lock_guard lk(g_namesLock);
+        return g_names;
+    }
+    int       TellerCooldownMinutes() { return g_tellerCooldown; }
     double    StarterSpeakingSeconds() { return g_speakingSeconds; }
     double    StarterQuietSeconds() { return g_quietSeconds; }
     double    StarterPlayerQuietSeconds() { return g_playerQuietSeconds; }

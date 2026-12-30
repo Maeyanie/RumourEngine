@@ -9,7 +9,7 @@ namespace RumourEngine::Database {
         std::mutex g_lock;
         sqlite3*   g_db = nullptr;
 
-        constexpr int kSchemaVersion = 15;
+        constexpr int kSchemaVersion = 17;
 
         // Tables from ADR-001 ("Persistence"). Later stages fill them; the
         // skeleton only creates them so the timeline handling has something to
@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS rumours (
     scope        TEXT NOT NULL,       -- spread, proclaimed, local
     retell       INTEGER NOT NULL DEFAULT 1,
     fresh_days   REAL,
+    due          REAL,                   -- the game day what it's about is to happen: stale from then
     promote      TEXT NOT NULL DEFAULT 'auto',
     given        TEXT,                -- JSON: the caller's versions, "mill:..." / "hold:..." -> text
     retired_time REAL,
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS rumours (
     lasting      REAL,                   -- the decision model's: will people still talk of it in a year
     kept_local   INTEGER NOT NULL DEFAULT 0,  -- kept for the towns where it was famous, not all who heard it
     lasting_here REAL,                   -- and the decision model's on those towns, when it was asked
+    present      TEXT,                   -- JSON: [{key, form}], who was around when it happened; NULL if not known
     game_time    REAL NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS rumours_by_key ON rumours(source, key) WHERE key IS NOT NULL;
@@ -254,6 +256,10 @@ CREATE TABLE IF NOT EXISTS quest_endings (
         // Schema 13 kept world knowledge for everyone who had heard it, never only where it was famous.
         if (!HasColumn("rumours", "kept_local")) Exec("ALTER TABLE rumours ADD COLUMN kept_local INTEGER NOT NULL DEFAULT 0;");
         if (!HasColumn("rumours", "lasting_here")) Exec("ALTER TABLE rumours ADD COLUMN lasting_here REAL;");
+        // Schema 15 didn't keep who was around when a memory's happening took place.
+        if (!HasColumn("rumours", "present")) Exec("ALTER TABLE rumours ADD COLUMN present TEXT;");
+        // Schema 16 didn't know talk of something still to come.
+        if (!HasColumn("rumours", "due")) Exec("ALTER TABLE rumours ADD COLUMN due REAL;");
         Exec(fmt::format("INSERT INTO meta(key, value) VALUES('schema_version', '{}') "
                          "ON CONFLICT(key) DO UPDATE SET value = excluded.value;", kSchemaVersion).c_str());
         logger::info("Database: opened {}", path.string());
