@@ -52,16 +52,18 @@ PROMPT = os.path.join(REPO, r"SKSE\Plugins\SkyrimNet\external\maeyanie.rumoureng
 PLAYER_FORM = 0x14
 MAX_SUBJECTS = 16  # Harvest.cpp kMaxSubjects
 
-# model -> reasoning effort (None leaves it out). Muse runs at medium as the user's config has it.
+# model -> reasoning effort. "none" is SkyrimNet's default, and what most players run: leaving it out
+# isn't the same, as some models then think first (Claude Haiku 5.5), which hides faults.
 DEFAULT_MODELS = {
-    "meta/muse-spark-1.3-contributor": "medium",
-    "~z-ai/glm-flash-latest": "low",
-    "~z-ai/glm-latest": "low",
-    "~deepseek/deepseek-flash-latest": "low",
-    "google/gemma-4-31b-it": None,
-    "~anthropic/claude-haiku-latest": None,
-    "qwen/qwen3-235b-a22b-2507": None,
-    "~openai/gpt-luna-latest": "low",
+    "meta/muse-ember-1.1": "low",
+    "meta/muse-spark-1.3": "low",
+    "~z-ai/glm-flash-latest": "none",
+    "~z-ai/glm-latest": "none",
+    "deepseek/deepseek-v4.1-flash-1214": "none",
+    "google/gemma-4-31b-it": "none",
+    "~anthropic/claude-haiku-latest": "none",
+    "qwen/qwen3-235b-a22b-2507": "none",
+    "~openai/gpt-luna-latest": "none",
 }
 
 EVERYTHING = "everything, juicy details and all"
@@ -241,7 +243,7 @@ def parse(text, want):
         if line.lower() == "skip":
             out[cur]["skip"] = True
             continue
-        f = re.match(r"(telling|about|plan|topics)\s*:\s*(.*)$", line, flags=re.I)
+        f = re.match(r"(part|telling|about|plan|topics)\s*:\s*(.*)$", line, flags=re.I)
         if f:
             out[cur][f.group(1).lower()] = f.group(2).strip()
         elif "telling" in out[cur] and "about" not in out[cur]:
@@ -354,8 +356,8 @@ def report(items, runs, models, a, path, system):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--models", nargs="*", help="model ids, each optionally @low, @medium or @none for its reasoning "
-                                                    "(else as in the default list, or low)")
+    ap.add_argument("--models", nargs="*", help="model ids, each optionally @low, @medium or @unset for its reasoning "
+                                                    "(else as in the default list, or none)")
     ap.add_argument("-n", type=int, default=18, help="memories, spread evenly over the save's seeded ones")
     ap.add_argument("--batch", type=int, default=3, help="memories per call (a sweep sends up to 6)")
     ap.add_argument("--temperature", type=float, default=1.0)
@@ -371,8 +373,8 @@ def main():
     system = system_prompt()
     models = {}
     for m in a.models or DEFAULT_MODELS:
-        mid, _, effort = m.partition("@")  # model@effort picks the reasoning; @none leaves it out
-        models[m] = (None if effort == "none" else effort) if effort else DEFAULT_MODELS.get(mid, "low")
+        mid, _, effort = m.partition("@")  # model@effort picks the reasoning; @unset leaves it out
+        models[m] = (None if effort == "unset" else effort) if effort else DEFAULT_MODELS.get(mid, "none")
     if a.list:
         print("--- system ---\n%s\n" % system)
         for bi, b in enumerate(batches(items, a.batch)):

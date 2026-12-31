@@ -185,27 +185,6 @@ namespace RumourEngine::Gossip {
 
         std::filesystem::path Utf8Path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 
-        /** Where SkyrimNet keeps character bios, best first: this save's layer (the only home of
-         *  generated bios), the player's overlay, plugin layers, then SkyrimNet's own. */
-        std::vector<std::filesystem::path> PromptRoots() {
-            std::vector<std::filesystem::path> roots;
-            std::error_code                    ec;
-            const auto net = std::filesystem::current_path() / "Data" / "SKSE" / "Plugins" / "SkyrimNet";
-            if (const auto save = SkyrimNet::SaveUniqueID(); !save.empty()) roots.push_back(net / "saves" / Utf8Path(save) / "prompts");
-            roots.push_back(net / "overlay" / "prompts");
-            for (const char* group : { "external", "library" }) {
-                std::vector<std::filesystem::path> found;
-                for (std::filesystem::directory_iterator it(net / group, ec), end; !ec && it != end; it.increment(ec)) {
-                    std::error_code de;
-                    if (it->is_directory(de) && it->path().filename() != "skyrimnet.base") found.push_back(it->path() / "prompts");
-                }
-                std::sort(found.begin(), found.end());
-                roots.insert(roots.end(), found.begin(), found.end());
-            }
-            roots.push_back(net / "library" / "skyrimnet.base" / "prompts");
-            return roots;
-        }
-
         std::string ReadFile(const std::filesystem::path& p) {
             std::ifstream f(p, std::ios::binary);
             if (!f) return {};
@@ -435,7 +414,7 @@ namespace RumourEngine::Gossip {
                 g_queue.pop_front();
                 gen = g_gen;
                 if (!g_rootsFound) {
-                    g_roots = PromptRoots();
+                    g_roots = SkyrimNet::PromptRoots();
                     g_rootsFound = true;
                 }
                 roots = g_roots;

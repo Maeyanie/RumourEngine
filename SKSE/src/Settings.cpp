@@ -9,29 +9,51 @@ namespace RumourEngine::Settings {
 
     namespace {
 
+        // Those that aren't at their defaults, as Refresh reads them, for the log.
+        thread_local std::string* t_changed = nullptr;
+        std::mutex                g_changedLock;
+        std::string               g_changed;
+        bool                      g_changedLogged = false;
+
+        void NoteChanged(const char* path, const std::string& value, const std::string& fallback) {
+            if (!t_changed || value == fallback) return;
+            *t_changed += fmt::format("{}{} = {} ({})", t_changed->empty() ? "" : "; ", path, value.empty() ? "nothing" : value,
+                                      fallback.empty() ? "nothing" : fallback);
+        }
+
+        std::string ReadString(const char* path, const char* fallback) {
+            auto v = SkyrimNet::Setting(path, fallback);
+            NoteChanged(path, v, fallback);
+            return v;
+        }
+
         bool ReadBool(const char* path, bool fallback) {
             auto v = SkyrimNet::Setting(path, fallback ? "true" : "false");
-            if (v == "true" || v == "1") return true;
-            if (v == "false" || v == "0") return false;
-            return fallback;
+            const bool out = v == "true" || v == "1" ? true : v == "false" || v == "0" ? false : fallback;
+            NoteChanged(path, out ? "on" : "off", fallback ? "on" : "off");
+            return out;
         }
 
         int ReadInt(const char* path, int fallback) {
             auto v = SkyrimNet::Setting(path, std::to_string(fallback).c_str());
             int  out = fallback;
             auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), out);
-            return ec == std::errc{} ? out : fallback;
+            if (ec != std::errc{}) out = fallback;
+            NoteChanged(path, std::to_string(out), std::to_string(fallback));
+            return out;
         }
 
         double ReadDouble(const char* path, double fallback) {
             auto   v = SkyrimNet::Setting(path, std::to_string(fallback).c_str());
             double out = fallback;
             auto [p, ec] = std::from_chars(v.data(), v.data() + v.size(), out);
-            return ec == std::errc{} ? out : fallback;
+            if (ec != std::errc{}) out = fallback;
+            NoteChanged(path, fmt::format("{:g}", out), fmt::format("{:g}", fallback));
+            return out;
         }
 
         TellWhere ReadTellWhere(const char* path) {
-            auto v = SkyrimNet::Setting(path, "taverns");
+            auto v = ReadString(path, "taverns");
             for (auto& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             if (v == "never") return TellWhere::Never;
             if (v == "towns") return TellWhere::Towns;
@@ -45,7 +67,7 @@ namespace RumourEngine::Settings {
 
         /** "Raven, the Grey Wolf" as a list. */
         void ReadPlayerNames() {
-            const auto      text = SkyrimNet::Setting("general.player_names", "");
+            const auto      text = ReadString("general.player_names", "");
             std::lock_guard lk(g_namesLock);
             if (text == g_namesText) return;
             g_namesText = text;
@@ -131,6 +153,8 @@ namespace RumourEngine::Settings {
     }
 
     void Refresh() {
+        std::string changed;
+        t_changed = &changed;
         g_enabled = ReadBool("general.enabled", true);
         ReadPlayerNames();
         g_millFloor = ReadInt("mills.floor", 4);
@@ -168,7 +192,7 @@ namespace RumourEngine::Settings {
         g_baseFreshDays = std::max(0.1, ReadDouble("spread.base_fresh_days", 2.0));
         g_freshPerNotability = std::max(0.0, ReadDouble("spread.fresh_days_per_notability", 6.0));
         g_maxMills = std::max(1, ReadInt("spread.max_mills_per_rumour", 80));
-        auto mode = SkyrimNet::Setting("retell.mode", "lazy");
+        auto mode = ReadString("retell.mode", "lazy");
         g_retellEager = mode == "eager";
         g_harvestEnabled = ReadBool("harvest.enabled", true);
         g_harvestInterval = std::clamp(ReadDouble("harvest.interval_hours", 2.0), 0.25, 48.0);
@@ -200,6 +224,14 @@ namespace RumourEngine::Settings {
         g_questsOldNewsFar = std::clamp(ReadDouble("quests.old_news_far", 0.5), 0.0, 1.0);
         g_questsOldNewsMax = std::clamp(ReadInt("quests.old_news_max", 5), 0, 50);
         g_questsOldNewsLocalMax = std::clamp(ReadInt("quests.old_news_local_max", 10), 0, 50);
+        t_changed = nullptr;
+        // Without SkyrimNet every one reads as its default, which says nothing.
+        std::lock_guard lk(g_changedLock);
+        if (!SkyrimNet::Version() || (g_changedLogged && changed == g_changed)) return;
+        g_changedLogged = true;
+        g_changed = changed;
+        if (changed.empty()) logger::info("Settings: all at their defaults");
+        else logger::info("Settings: changed, with the default in brackets: {}", changed);
     }
 
     bool      Enabled() { return g_enabled; }

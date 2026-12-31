@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0
+
+- **Nobody tells their own story as something they heard.** With some models, such
+  as Claude Haiku with reasoning off, more than half the stories told by someone
+  who had been there still came out as "I heard...". The writer now notes how
+  the teller knows of it before telling it
+  ([#7](https://github.com/Maeyanie/RumourEngine/issues/7)).
+- **Change the wording without building anything.** The prompts were text files
+  already; now the lines that were inside the DLL are too. `wording.ini` has what
+  a gossip is told to say to whom, and what RumourEngine adds to bios and
+  memories. Put the lines you change in a file of your own beside it, such as
+  `My_wording.ini`, and updates won't touch them. The README has a new section on
+  it, prompts included.
+- **The log says what you've changed.** At startup it lists every prompt and
+  line of wording that isn't as shipped, with changed prompts in full and the
+  changes marked, and every setting that isn't at its default.
+- **New advice on models.** The one we recommended for `rumour_seed`, Muse Spark
+  1.3 Contributor, is gone from OpenRouter. Muse Ember 1.1 at low reasoning is
+  the new pick, and the README compares it with seven others. For
+  `rumour_retell` there are two: Kimi K3.2 Flash, and GLM 5.3 Flash on a budget.
+
 ## 1.5.0
 
 - **One gossip doesn't tell story after story.** After starting a telling,

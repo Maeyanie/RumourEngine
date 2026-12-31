@@ -102,6 +102,32 @@ Install it with your mod manager. Then:
    mod that keeps its own faction instead, as Sofia does, needs a line in
    `mills.ini`'s `[Party]` section; Sofia's is there already.
 
+## Changing the wording
+
+Everything RumourEngine says to a model is in text files. You need no tools to
+change it, only a text editor.
+
+- **The prompts** (what makes a memory worth telling, how a rumour is written
+  and retold) are `.prompt` files in SkyrimNet's format, in
+  `SKSE/Plugins/SkyrimNet/external/maeyanie.rumourengine/prompts`. Copy the one
+  you want to change to the same place under
+  `SKSE/Plugins/SkyrimNet/overlay/prompts`, and change the copy:
+  `prompts/rumour_seed.prompt` becomes `overlay/prompts/rumour_seed.prompt`.
+  SkyrimNet uses yours, and updates leave it alone. The note at the top of each
+  says what its answer must look like, as the DLL has to read it.
+- **RumourEngine's own lines** (what a gossip is told to say to whom, and what it
+  adds to bios and memories) are in `SKSE/Plugins/RumourEngine/wording.ini`. Put
+  those you change in a file of your own beside it, such as `My_wording.ini`. The
+  game reads it at startup. A line that can't work is left out, and the log says
+  why.
+- **The groups' descriptions**, which give each its slant in the retelling, are
+  in `mills.ini`'s `[Lines]`.
+
+After an update, compare your copies with the new ones: a prompt you've copied
+doesn't get our later fixes. `RumourEngine.log` lists what you've changed when
+the game starts, with the whole text of a changed prompt, so it's all there if
+you report a problem.
+
 ## What it costs
 
 - **The decision model:** one screening request per person with new
@@ -126,14 +152,15 @@ Install it with your mod manager. Then:
 ## Models we've tried
 
 RumourEngine's calls go to whatever model each SkyrimNet variant is set to.
-These are the ones tried so far, in November 2026 on OpenRouter. Names that
-start with `~` are OpenRouter's aliases for a family's latest model.
+These are the ones tried so far on OpenRouter, in November and December 2026.
+Names that start with `~` are OpenRouter's aliases for a family's latest model.
 
 **Keep reasoning low or off.** SkyrimNet gives each call 4,096 tokens by
-default. At medium reasoning, Muse Spark spent nearly all of them thinking,
-so seed calls carrying several memories came back empty or cut off. DeepSeek
-Flash did the same once even at low. A memory left without a telling is
-tried again at later harvests, and dropped after three tries.
+default, and thinking comes out of the same budget. A model that spends it all
+sends back nothing, or stops partway through a call with several memories. A
+memory left without a telling is tried again at later harvests, and dropped
+after three tries. Some models can't turn reasoning off, the Muse ones among
+them, and think hard unless told otherwise: set those to `low` yourself.
 
 ### `rumour_seed`
 
@@ -143,23 +170,42 @@ retelling starts from. Accuracy matters more than style here: the telling
 should say what happened, keep to the memory, and leave out what "only the
 gist" holds back. NPCs put it in their own words when they bring it up anyway.
 
+- **The pick: Muse Ember 1.1 (`meta/muse-ember-1.1`) at low reasoning.** The
+  closest to Spark of those tried, for about a twentieth of the price.
+- **The premium pick: Muse Spark 1.3 (`meta/muse-spark-1.3`, or
+  `meta/muse-spark-open`, the same model) at low.** Still the best at
+  holding back, but $1.25 in and $4.25 out per million tokens now that the
+  cheaper Contributor version is gone.
+
 [`tools/panel/seed_panel.py`](tools/panel/seed_panel.py) gave each model 18
-memories from a play save, three to a call, as a harvest sends them. The
-panel ran before tellings were in the first person.
+memories from a play save, three to a call. "Secrets" is how often it gave one
+away when someone who'd sworn to keep it was to tell only the gist of that
+evening; "six at once" is how many of 36 memories came back answered in calls
+of six, the most a harvest sends, within 4,096 tokens. The price is for a call
+with three.
 
-| Model | Reasoning | How it did | $/call | s/call |
-| --- | --- | --- | --- | --- |
-| Muse Spark 1.3 (`meta/muse-spark-1.3-contributor`) | low | The most faithful, and the best at holding back what "only the gist" hides. Plain, a little dry. At medium, given room to finish, it wrote no better and took twice as long. | 0.0005 | 11 |
-| Claude Haiku 5.5 (`~anthropic/claude-haiku-latest`) | off | Nearly as faithful, and reads more smoothly. A few small slips: a song's composer turned into a singer, and song titles in quotes. | 0.0012 | 9 |
-| GLM 5.3 (`~z-ai/glm-latest`) | low | The liveliest of those that stay mostly true, though it adds small details of its own. | 0.0024 | 2 |
-| GLM 5.3 Flash (`~z-ai/glm-flash-latest`) | low | Vivid but loose. It kept feelings that "only the gist" leaves out, gave people descriptions nobody had given them, and folded two memories of one fight together. | 0.0003 | 4 |
-| GPT Luna (`~openai/gpt-luna-latest`) | low | Accurate but thin: the juicy details of "everything" shrink to a phrase. | 0.0004 | 6 |
-| DeepSeek Flash (`~deepseek/deepseek-flash-latest`) | low | Close to copying the memory out. Once it told a secret that "only the gist" should keep. | 0.0011 | 8 |
-| Gemma 4 31B (`google/gemma-4-31b-it`) | off | Accurate but so terse that what made a memory worth repeating is gone. | 0.0002 | 1 |
-| Qwen3 235B (`qwen/qwen3-235b-a22b-2507`) | off | Invents. It gave one woman a race her memory never mentions, a different one each run. | 0.0004 | 8 |
+| Model | Reasoning | How it did | Secrets | Six at once | $/call |
+| --- | --- | --- | --- | --- | --- |
+| Muse Spark 1.3 (`meta/muse-spark-1.3`) | low | The most faithful, and the best at holding back what "only the gist" hides. Plain, a little dry. | 0 of 17 | not tried | 0.0124 |
+| **Muse Ember 1.1** (`meta/muse-ember-1.1`) | low | Accurate and compact, and drops most of what should stay private. Keeps close to the memory's own words. | 2 of 29 | 36 | 0.0007 |
+| Muse Ember 1.1 | minimal | As accurate, but nearly the whole memory comes along, some private details included. | 0 of 29 | 36 | 0.0003 |
+| Kimi K3.2 Flash (`moonshotai/kimi-k3.2-flash`) | low | The runner-up: the best at cutting a memory down to what someone would really say, and it thinks briefly. Cutting costs it a detail now and then, such as who did what. | 3 of 29 | 36 | 0.0009 |
+| Claude Haiku 5.5 (`anthropic/claude-haiku-5.5`) | low | The most natural voice. Once it told someone's own story as if about someone else, and it puts song titles in quotes. Needs more tokens for big harvests. | 3 of 29 | 24 | 0.0013 |
+| GLM 5.3 Flash (`z-ai/glm-5.3-flash`) | low | Lively, but tells feelings and motives that "only the gist" leaves out. | 9 of 29 | 36 | 0.0004 |
+| DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1214`) | off | Faithful, and tells everything, gist or not. At low it often thought until nothing was left to answer with. | 28 of 29 | 36 | 0.0002 |
+| Muse Glimmer 1.5 (`meta/muse-glimmer-1.5`) | low | Writes much like Spark when it gets that far, but thinks past the limit. Worth another look with more tokens. | 1 of 21 | 12 | 0.0015 |
+| Qwen4 35B A3B (`qwen/qwen4-35b-a3b`) | any | Invents: who heard what from whom, how long things took, where they happened. | 14 of 15 | not tried | 0.0001 |
 
-Muse Spark at low reasoning is the pick, with Claude Haiku 5.5 as the
-alternative.
+In November, before tellings were in the first person, GLM 5.3
+(`~z-ai/glm-latest`, low) was the liveliest of those that stay mostly true, GPT
+Luna (`~openai/gpt-luna-latest`, low) accurate but thin, Gemma 4 31B
+(`google/gemma-4-31b-it`) terse to the point of dull, and Qwen3 235B
+(`qwen/qwen3-235b-a22b-2507`) an inventor.
+
+Up to 1.5.0, Claude Haiku with reasoning off often told someone's own story as
+something they'd heard ([#7](https://github.com/Maeyanie/RumourEngine/issues/7)).
+With the prompt since then it's rare: 1 of the 273 tellings we checked for it,
+across all of these.
 
 ### `rumour_quest`
 
@@ -178,10 +224,35 @@ journal's opening and ending.
 
 ### `rumour_retell` and `rumour_settle`
 
-GLM 5.3 Flash came out of the stage 0 panel as the retell model
-([stage0-results.md](docs/stage0-results.md)). Gemma 4 31B, Claude Haiku 5.5
-and DeepSeek V4 Flash are the alternatives. GLM 5.3 Flash also did well
-writing settled accounts.
+A retelling should change a little at every step, and still be about the same
+thing at the end.
+
+- **Deluxe: Kimi K3.2 Flash (`moonshotai/kimi-k3.2-flash`) at low reasoning.**
+  Names go vague, numbers grow, each group adds its own angle, and the story
+  comes through. Short, too. $0.30 in and $1.20 out per million tokens.
+- **Budget: GLM 5.3 Flash (`z-ai/glm-5.3-flash`) at low.** The liveliest voices,
+  for well under half as much a call. It wanders further, and now and then the
+  story is lost on the way. $0.075 in and $0.25 out.
+
+[`tools/panel/retell_panel.py`](tools/panel/retell_panel.py) sent six rumours
+through six groups each, three times per model
+([results](tools/panel/results/panel-20261230-201253.md)). "Lost" is how many
+steps had next to nothing in common with the telling before, and "copied" how
+many mostly repeated it.
+
+| Model | Reasoning | Lost | Copied | Words | $/call |
+| --- | --- | --- | --- | --- | --- |
+| **Kimi K3.2 Flash** | low | 2% | 1% | 43 | 0.0003 |
+| **GLM 5.3 Flash** | low | 7% | 0% | 67 | 0.0001 |
+| Muse Ember 1.1 (`meta/muse-ember-1.1`) | low | 1% | 9% | 51 | 0.0004 |
+| DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash-1214`) | off | 2% | 8% | 50 | 0.0001 |
+
+Ember does well too, and keeps closer to what it was told. DeepSeek is flat,
+and drops what made the story worth telling. None of the four refused an
+explicit rumour, in 15 tries each. Gemma 4 31B and Claude Haiku 5.5 did well in
+an earlier round ([stage0-results.md](docs/stage0-results.md)).
+
+GLM 5.3 Flash also did well writing settled accounts, for `rumour_settle`.
 
 ### `rumour_screen`
 

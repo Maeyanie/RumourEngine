@@ -8,6 +8,7 @@
 #include "Session.h"
 #include "Settings.h"
 #include "SkyrimNet.h"
+#include "Wording.h"
 #include "Text.h"
 
 #include <nlohmann/json.hpp>
@@ -385,22 +386,19 @@ namespace RumourEngine::Delivery {
     /** The bio's line for what they'd tell next. Every turn sees it, so it says when: "given the
      *  chance" was taken as any turn, the middle of someone else's subject included. */
     static std::string KeenLine(const std::string& name, RE::FormID self, const Rumours::Heard& h) {
-        const std::string keen = "Most on " + name + "'s mind just now, and worth ";
-        const std::string when = " when the conversation reaches a natural pause, not in the middle of another subject";
         // The player may well be who they're talking to, and would be told their own fight as news, or what
         // the two of them have heard told already.
-        std::string too;
+        std::string known;
         if (h.playerThere || Rumours::HeardTogetherBefore(h.id, self, RE::PlayerCharacter::GetSingleton()->GetFormID())) {
             if (const auto player = NameOf(RE::PlayerCharacter::GetSingleton()); !player.empty()) {
-                too = " (" + player + (h.playerThere ? " was there too" : " has heard it already") + ", so it's no news to them)";
+                known = " " + Wording::Say(h.playerThere ? "bio.known_was_there" : "bio.known_has_heard", { { "player", player } });
             }
         }
-        if (h.own) return keen + "telling" + when + ", as " + name + " remembers it" + too + ": " + h.text;
-        if (h.firstHand) {
-            return keen + "telling" + when + ", since " + name + " was there and saw it" + too +
-                   (h.teller.empty() ? ": " : ", here in " + h.teller + "'s words: ") + h.text;
-        }
-        return keen + "bringing up" + when + too + ": " + h.text;
+        const char* how = h.own               ? "bio.keen_own"
+                          : !h.firstHand      ? "bio.keen_talk"
+                          : h.teller.empty()  ? "bio.keen_there"
+                                              : "bio.keen_witness";
+        return Wording::Say(how, { { "name", name }, { "known", known }, { "owner", h.teller }, { "story", h.text } });
     }
 
     std::string BuildTalk(RE::Actor* actor) {
@@ -436,7 +434,7 @@ namespace RumourEngine::Delivery {
                 listed = true;
                 return "- " + KeenLine(name, actor->GetFormID(), h) + "\n";
             }
-            return h.aboutThem ? "- People are saying this about " + name + ": " + h.text + "\n" : "- " + h.text + "\n";
+            return "- " + (h.aboutThem ? Wording::Say("bio.talk_about_them", { { "name", name }, { "story", h.text } }) : h.text) + "\n";
         };
 
         std::string md;
@@ -446,20 +444,19 @@ namespace RumourEngine::Delivery {
         }
         for (const auto& m : factMills) {
             const auto* mill = set->Find(m);
-            md += mill && mill->kind == Mills::Kind::Institution ? "## What " + name + " knows as one of " + PlaceOf(m) + "\n"
-                                                                 : "## What " + name + " knows for certain\n";
-            md += "Their own people's account, which " + name + " takes as true.\n";
+            md += (mill && mill->kind == Mills::Kind::Institution
+                       ? Wording::Say("bio.facts_heading_group", { { "name", name }, { "place", PlaceOf(m) } })
+                       : Wording::Say("bio.facts_heading", { { "name", name } })) + "\n";
+            md += Wording::Say("bio.facts_note", { { "name", name } }) + "\n";
             for (const auto& h : facts) {
                 if (h.mill == m) md += line(h);
             }
             md += "\n";
         }
         if (!talk.empty()) {
-            md += "## Local talk\n";
-            md += "What " + name + " has heard going round " + PlaceOf(mills.front()) +
-                  " lately. It is talk, not certainty: any of it may be wrong, garbled or exaggerated, and " + name +
-                  " knows that.\n";
-            if (never & Never::kTell) md += name + " doesn't pass talk on, and never brings any of it up.\n";
+            md += Wording::Say("bio.talk_heading") + "\n";
+            md += Wording::Say("bio.talk_note", { { "name", name }, { "place", PlaceOf(mills.front()) } }) + "\n";
+            if (never & Never::kTell) md += Wording::Say("bio.talk_never_tells", { { "name", name } }) + "\n";
             for (const auto& h : talk) md += line(h);
         }
         if (pick && !listed) md += (md.empty() ? "" : "\n") + KeenLine(name, actor->GetFormID(), *pick) + "\n";
@@ -474,12 +471,8 @@ namespace RumourEngine::Delivery {
         if (!pick) return "";
         // A pointer, not the story: the whole of it is in their bio.
         // The GameMaster and the speaker selector read it: only once nobody's mid-conversation.
-        if (pick->firstHand) {
-            return "Also keen to tell about something they were there for, once nobody's in the middle of a conversation" +
-                   (pick->teller.empty() ? ": " : ", here in " + pick->teller + "'s words: ") + Shorten(pick->text, 110);
-        }
-        return "Also keen to pass on the talk in " + PlaceOf(pick->mill) + ", once nobody's in the middle of a conversation: " +
-               Shorten(pick->text, 110);
+        const char* how = !pick->firstHand ? "bio.news_talk" : pick->teller.empty() ? "bio.news_there" : "bio.news_witness";
+        return Wording::Say(how, { { "place", PlaceOf(pick->mill) }, { "owner", pick->teller }, { "story", Shorten(pick->text, 110) } });
     }
 
     void RegisterDecorators() {

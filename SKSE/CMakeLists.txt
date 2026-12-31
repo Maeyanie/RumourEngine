@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     RumourEngine
-    VERSION 1.5.0
+    VERSION 1.6.0
     DESCRIPTION "Group-level rumour mills for SkyrimNet"
     LANGUAGES CXX
 )
@@ -40,7 +40,23 @@ set(SOURCES
     src/Placements.cpp
     src/Runtime.cpp
     src/Text.cpp
+    src/Wording.cpp
+    src/Report.cpp
 )
+
+# The prompts and wording.ini go into the DLL as they ship (src/Shipped.h).
+set(LAYER_PROMPTS "${CMAKE_CURRENT_SOURCE_DIR}/Plugins/SkyrimNet/external/maeyanie.rumourengine/prompts")
+set(WORDING_INI "${CMAKE_CURRENT_SOURCE_DIR}/Plugins/RumourEngine/wording.ini")
+file(GLOB_RECURSE PROMPT_FILES CONFIGURE_DEPENDS "${LAYER_PROMPTS}/*.prompt")
+set(SHIPPED_CPP "${CMAKE_CURRENT_BINARY_DIR}/Shipped.cpp")
+add_custom_command(
+    OUTPUT "${SHIPPED_CPP}"
+    COMMAND ${CMAKE_COMMAND} "-DPROMPTS=${LAYER_PROMPTS}" "-DWORDING=${WORDING_INI}" "-DOUT=${SHIPPED_CPP}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedShipped.cmake"
+    DEPENDS ${PROMPT_FILES} "${WORDING_INI}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedShipped.cmake"
+    COMMENT "Putting the shipped prompts and wording into the DLL"
+)
+list(APPEND SOURCES "${SHIPPED_CPP}")
 
 # A plain DLL, not CommonLib's add_commonlibsse_plugin: that writes the SKSE
 # plugin declaration itself and can't set the Address Library format 5 flag

@@ -14,6 +14,7 @@
 #include "Session.h"
 #include "Settings.h"
 #include "SkyrimNet.h"
+#include "Wording.h"
 #include "Spread.h"
 #include "Text.h"
 
@@ -619,16 +620,17 @@ namespace RumourEngine::GossipStarter {
                     // the rumours beside it.
                     const bool        ask = !pick->firstHand && named(listener);
                     const bool        shared = pick->firstHand && listenerRank == kShared;
-                    const std::string story = (pick->own              ? ", as " + gn + " remembers it: "
-                                               : pick->teller.empty() ? std::string(": ")
-                                                                      : ", here in " + pick->teller + "'s words: ") + pick->text;
                     const std::string place = Delivery::PlaceOf(pick->mill);
-                    const std::string narration =
-                        shared ? gn + " turns to " + ln + " to talk over something they were both there for, no news to either of them" + story
-                        : pick->firstHand ? gn + " turns to " + ln + " to tell them about something " + gn + " was there for" + story
-                        : ask ? gn + " turns to " + ln + " to ask whether it's true, what people in " + place + " are saying about " +
-                                    (listener == player ? std::string("them") : ln) + ": " + pick->text
-                              : gn + " turns to " + ln + " to pass on some of the talk going round " + place + ": " + pick->text;
+                    const char*       how = shared ? (pick->own ? "tellings.shared_own" : pick->teller.empty() ? "tellings.shared_there" : "tellings.shared_witness")
+                                            : pick->firstHand ? (pick->own ? "tellings.own" : pick->teller.empty() ? "tellings.there" : "tellings.witness")
+                                            : ask             ? "tellings.ask"
+                                                              : "tellings.pass_on";
+                    const std::string narration = Wording::Say(how, { { "teller", gn },
+                                                                      { "listener", ln },
+                                                                      { "whom", listener == player ? std::string_view("them") : std::string_view(ln) },
+                                                                      { "place", place },
+                                                                      { "owner", pick->teller },
+                                                                      { "story", pick->text } });
 
                     // Party members who may not be told are left out of the audience too, so
                     // SkyrimNet doesn't pick them to answer what they overheard.
@@ -786,10 +788,7 @@ namespace RumourEngine::GossipStarter {
                                 ++nobody;
                                 continue;
                             }
-                            const std::string narration = gn + " turns to " + ln +
-                                                          " to talk over some old news, something everyone already knows and still brings up now "
-                                                          "and then, not news to either of them. " +
-                                                          o->text;
+                            const std::string narration = Wording::Say("tellings.old_news", { { "teller", gn }, { "listener", ln }, { "story", o->text } });
                             std::vector<RE::FormID> audience;
                             std::vector<RE::FormID> earshot{ player->GetFormID() };
                             const bool restrict = !mayTellParty && std::any_of(nearby.begin(), nearby.end(), [](auto& n) { return n.party; });

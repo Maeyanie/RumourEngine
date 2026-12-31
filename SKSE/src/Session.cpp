@@ -11,6 +11,7 @@
 #include "Promote.h"
 #include "OldNews.h"
 #include "Quests.h"
+#include "Report.h"
 #include "Rumours.h"
 #include "PluginScan.h"
 #include "Retell.h"
@@ -138,6 +139,7 @@ namespace RumourEngine::Session {
 
             logger::info("Session: ready (save {}, day {:.2f}), {} live rumours; rows: {}", saveId, loadDays, Rumours::Count(),
                          Database::Counts());
+            Report::Prompts();  // a save can have prompts of its own
             Api::DispatchEvent("ready", fmt::format(R"({{"type":"ready","save":"{}","day":{:.4f}}})", saveId, loadDays));
             SendModEvent("RumourEngine_Ready");
         }

@@ -24,6 +24,9 @@ namespace RumourEngine::Ini {
      *  `names` is empty when there is neither. */
     Files Read(std::string_view stem);
 
+    /** Lines held in the DLL itself, called `name` in the log. */
+    Files FromText(const std::string& name, std::string_view text);
+
     /** mills.ini and its patches. */
     Files ReadMills();
 

@@ -855,12 +855,23 @@ each memory it returns:
 *Changed after 1.4.0 (#7):* **the gist is still theirs.** A player reported
 tellings of "I heard..." from someone who had been aboard. For the gist the
 prompt had asked for what happened "as anyone might have noticed it", an
-onlooker's view; it asks now for what they'd tell someone they hardly know,
-and says "I heard" is only for what others told them. **Not confirmed as the
-cure:** the wording was rare on every model tried (2026-12-30: made-up memories
-like the reported ones, and 25 models, of which only two GPT ones did it at
-all, one of them once under the new wording). On the play save, all 5 tellings
-with "I heard" in them were of something heard.
+onlooker's view; 1.5.0 asked for what they'd tell someone they hardly know, and
+said "I heard" is only for what others told them. That did nothing for the
+reporter's setup (Claude Haiku 5.5, reasoning off): 27 of 45 before, 28 of 45
+after.
+
+- **`part`,** *added after 1.5.0 (#7)*: the writer first says how the teller knows
+  of it ("did it", "was there", "told by ..."), then tells it from there. 1 of 40
+  on the reported kind of memory, where 1.5.0 had 16 of 40; 0 of 40 on others it
+  wasn't tuned on, where 1.5.0 had 6. With no reasoning, a line of output is the
+  only place to work it out.
+- **Test with reasoning off.** It's SkyrimNet's default (`none`, or `minimal`
+  where a model won't take that). 25 models had been tried first, mostly at `low`
+  or with the setting left out, where Haiku thinks before it answers, and the
+  fault hardly showed.
+- **A name the game doesn't know** makes it worse: the memories called the player
+  by a name that wasn't among the people listed, so the writer took them for
+  someone else. `general.player_names` puts it on the list.
 
 **`rumour_retell`** (chat; a cheap model) writes the version a mill hears from
 the version before it.
@@ -874,7 +885,9 @@ the version before it.
 - **Model: `z-ai/glm-5.3-flash` by default,** chosen by the stage 0 panel.
   Twelve models retold six real seeds along seven-mill paths. GLM Flash and
   Gemma 4 31B kept the event while letting details drift, in each group's own
-  voice. GLM Flash read more naturally.
+  voice. GLM Flash read more naturally. *Since 2026-12-30* the README recommends
+  Kimi K3.2 Flash as well, for those who don't mind paying more: it loses the
+  story less often.
   - **Alternatives:** Gemma 4 31B, DeepSeek V4 Flash, and Claude Haiku 5.5
     (the best speech, but the dearest).
   - **Copying is not a risk.** No model copied the step before.
@@ -938,6 +951,31 @@ rumour_seed:    [ instructions, output format ] [ this sweep's memories ]
   nothing.
 - **Batching is built in.** A lazy call already writes every step to one
   settlement in one response, about 1.3 versions per call on average.
+
+### Text that players can change
+
+*Added after 1.5.0, the user's idea,* when a report on #7 took a day of guessing at
+the reporter's model, prompt and settings.
+
+- **The prompts** were files from the start: SkyrimNet loads them, and a player's
+  copy goes under `overlay/prompts`. Only the README never said so.
+- **`wording.ini`** has what the DLL put together itself: the narration for each
+  kind of telling, the bio's lines, the memory of having started a rumour, and how
+  much of a memory its owner would tell. Each is a whole sentence with `{names}`
+  to fill in, not pieces to join, so it can be reworded or translated freely.
+  `<Name>_wording.ini` patches it as `*_mills.ini` patches the mills.
+- **A line that can't work isn't used.** One without its `{story}` would bring back
+  tellings of the wrong story (#6), and one with a name nobody fills in would show
+  the model a brace. The shipped line stands in, with a warning.
+- **What shipped is in the DLL.** The build puts the prompts and `wording.ini` into
+  it (`cmake/EmbedShipped.cmake`), so there's one source for the defaults, and the
+  log can say which copies differ and how. A changed prompt is logged whole, with
+  new lines marked `+` and missing ones listed. All copies SkyrimNet could use are
+  looked at, as the order of plugin layers is its own setting.
+- **Settings** that aren't at their defaults are logged at startup, and again when
+  they change.
+- **Left in code:** the labels in the lists of memories and people that go into a
+  prompt, which the prompts refer to by name.
 
 ### Gossip score
 

@@ -1,0 +1,1782 @@
+{
+ "args": {
+  "models": [
+   "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "seeds": null,
+  "n": 3,
+  "steps_per_call": 2,
+  "temperature": 1.0,
+  "max_tokens": 4096,
+  "workers": 14,
+  "keep_raw": false,
+  "reasoning": "off",
+  "dry_run": false
+ },
+ "runs": [
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "haldyn",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "windhelm.commons",
+     "text": "Haldyn's dead, the wizard behind the Blood Horker pirates. A Breton sellsword called Rennard broke that cursed fog of his at Japhet's Folly and cut him down, and the Company's ships went in and finished the rest. The pirate trouble on this coast is over."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "Word is some sellsword, a Breton by the sound of it, broke that pirate fog at Japhet's Folly and put Haldyn down, and the Company's ships mopped up the rest of the Blood Horkers. They're saying the coast is clear of pirates now, though I'd keep an eye on who's suddenly got coin to spend in the Grey Quarter."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "I heard a sellsword broke the fog those pirates were hiding behind and killed their wizard, and the ships came in and finished the job. The Blood Horkers are done, they're saying, so the road to Windhelm should be safe for our ore carts again."
+    },
+    {
+     "mill": "dawnstar",
+     "text": "Word is some sellsword broke the fog the Blood Horkers were hiding behind and killed their wizard, and then the ships moved in and finished them off. The Blood Horkers are done for, they're saying, so the sea lanes should be safer now."
+    },
+    {
+     "mill": "morthal",
+     "text": "I heard a stranger broke the fog those pirates were hiding behind and killed their wizard, and then the ships came in and finished the job. The Blood Horkers are gone, they're saying, though I'd not trust a sellsword who meddles in fog and wizardry."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "They're saying the Blood Horkers got what was coming to them, some sellsword cleared the fog and did for their wizard, and then the ships sailed in and finished it. Sounds like a fine story to me \u2014 the pirates must have been a mess, and the sailor who did it will be drinking in the tavern for weeks."
+    },
+    {
+     "mill": "solitude.court",
+     "text": "Word is the Blood Horkers are gone. One sellsword broke the fog and killed their wizard, then the ships swept in. That's a few less pirate sails in the northern waters, and the Empire's standing is better for it."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 3.38,
+     "prompt": 533,
+     "completion": 140,
+     "cost": 8.1975e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.98,
+     "prompt": 518,
+     "completion": 119,
+     "cost": 9.24e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.24,
+     "prompt": 517,
+     "completion": 124,
+     "cost": 6.927e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.36538461538461536,
+     "content": 0.3111111111111111,
+     "words": 59
+    },
+    {
+     "seq": 0.28846153846153844,
+     "content": 0.14583333333333334,
+     "words": 45
+    },
+    {
+     "seq": 0.6363636363636364,
+     "content": 0.4642857142857143,
+     "words": 43
+    },
+    {
+     "seq": 0.5227272727272727,
+     "content": 0.41379310344827586,
+     "words": 45
+    },
+    {
+     "seq": 0.3106796116504854,
+     "content": 0.2222222222222222,
+     "words": 58
+    },
+    {
+     "seq": 0.3711340206185567,
+     "content": 0.17142857142857143,
+     "words": 39
+    }
+   ],
+   "names_kept": 0.14285714285714285,
+   "origin_sim": 0.175
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "haldyn",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "windhelm.commons",
+     "text": "Haldyn's dead, the wizard behind the Blood Horker pirates. A Breton sellsword called Rennard broke that cursed fog of his at Japhet's Folly and cut him down, and the Company's ships went in and finished the rest. The pirate trouble on this coast is over."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "They're saying that Blood Horker wizard's been dealt with at Japhet's Folly, some sellsword broke his fog and put him down, and the Company swept up what was left of the pirates. Word is the man was a Breton, and there's those in the Grey Quarter who'll be glad to hear it."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "I heard the pirates that've been troubling the ships are finished, some sellsword killed the wizard behind them up at Japhet's Folly and broke his fog besides. That's the coast safer for the ore barges, and for the road to Windhelm too."
+    },
+    {
+     "mill": "dawnstar",
+     "text": "They're saying a sellsword put an end to that pirate wizard up at Japhet's Folly and cleared his fog away, so the ships should have an easier run and the dark dreams ought to ease, though who knows if it's true about the fog."
+    },
+    {
+     "mill": "morthal",
+     "text": "I heard some wandering swordsman went up to Japhet's Folly and did for the wizard that was sending the fog and the pirates after the ships, and there's no telling what manner of sorcery he used to do it, but the mist is gone off the water now."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "Word is a sellsword climbed up to Japhet's Folly and finished off that wizard who was stirring up the fog and setting pirates on the shipping, and they say there's no telling what sorcery he had to use for it, but the mist has lifted off the water and you can see clear to the horizon again."
+    },
+    {
+     "mill": "solitude.court",
+     "text": "I hear some swordsman went up to Japhet's Folly and dealt with the wizard behind the fog and the pirate raids on the northern shipping, though the manner of it is unclear and there are whispers of sorcery, and the officers should know the mist is off the water now."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 6.0,
+     "prompt": 533,
+     "completion": 128,
+     "cost": 7.86366e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.16,
+     "prompt": 517,
+     "completion": 116,
+     "cost": 9.2e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.21,
+     "prompt": 515,
+     "completion": 130,
+     "cost": 4.406e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.24742268041237114,
+     "content": 0.275,
+     "words": 52
+    },
+    {
+     "seq": 0.2127659574468085,
+     "content": 0.15,
+     "words": 42
+    },
+    {
+     "seq": 0.27906976744186046,
+     "content": 0.16666666666666666,
+     "words": 44
+    },
+    {
+     "seq": 0.21739130434782608,
+     "content": 0.14285714285714285,
+     "words": 48
+    },
+    {
+     "seq": 0.49523809523809526,
+     "content": 0.3125,
+     "words": 57
+    },
+    {
+     "seq": 0.35514018691588783,
+     "content": 0.21621621621621623,
+     "words": 50
+    }
+   ],
+   "names_kept": 0.14285714285714285,
+   "origin_sim": 0.16279069767441862
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "haldyn",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "windhelm.commons",
+     "text": "Haldyn's dead, the wizard behind the Blood Horker pirates. A Breton sellsword called Rennard broke that cursed fog of his at Japhet's Folly and cut him down, and the Company's ships went in and finished the rest. The pirate trouble on this coast is over."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "Word is some Breton mercenary took down the wizard behind the Blood Horkers, up at Japhet's Folly, and his own crew of cutthroats finished the rest of the pirates. They're saying the fog's gone and the coast is clear, and I'd wager that sellsword was in the Empire's pay, whoever he is."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "They're saying a foreign mercenary killed the pirate wizard at Japhet's Folly and the crew turned on each other, so the coast's quiet now. Not that it means much to us, unless the roads are quicker without anyone to rob them."
+    },
+    {
+     "mill": "dawnstar",
+     "text": "Word is some foreign sellsword did for the pirate wizard out at Japhet's Folly, and his own crew fell to quarrelling after. Sails are safer for a while, if you believe it, though I'll not hold my breath."
+    },
+    {
+     "mill": "morthal",
+     "text": "I heard a stranger killed a wizard out on that island and his men turned on each other afterward. That's the sort of thing that happens when you meddle with that craft, and now there's no telling who's next."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "I heard some stranger killed a wizard on that island out in the marsh, and his men fell to fighting each other right after. Sounds like a proper mess, and you know how those marsh folk love to make it sound like witchcraft."
+    },
+    {
+     "mill": "solitude.court",
+     "text": "They're saying a wizard was killed on that island near Morthal, and his own men turned on each other afterward. Nobody seems to know who the stranger was, but the marsh folk are already muttering about witchcraft."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 3.5,
+     "prompt": 533,
+     "completion": 130,
+     "cost": 7.163e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 2.37,
+     "prompt": 513,
+     "completion": 103,
+     "cost": 9.032e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.88,
+     "prompt": 504,
+     "completion": 97,
+     "cost": 8.84e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.30927835051546393,
+     "content": 0.2926829268292683,
+     "words": 52
+    },
+    {
+     "seq": 0.21505376344086022,
+     "content": 0.11363636363636363,
+     "words": 41
+    },
+    {
+     "seq": 0.25316455696202533,
+     "content": 0.19444444444444445,
+     "words": 38
+    },
+    {
+     "seq": 0.12987012987012986,
+     "content": 0.02631578947368421,
+     "words": 39
+    },
+    {
+     "seq": 0.36585365853658536,
+     "content": 0.2,
+     "words": 43
+    },
+    {
+     "seq": 0.225,
+     "content": 0.3333333333333333,
+     "words": 37
+    }
+   ],
+   "names_kept": 0.0,
+   "origin_sim": 0.02127659574468085
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "jenassa-debt",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "dawnstar",
+     "text": "That Breton who paid me 308 gold for the way to Japhet's Folly, I heard him at the Windpeak grilling his hired Dunmer, Jenassa. She admitted she owes the East Empire Company a debt, and she wouldn't say what for."
+    },
+    {
+     "mill": "morthal",
+     "text": "I heard a Breton captain paid 300 gold for passage to Japhet's Folly, and his Dunmer sellsword was heard admitting she owes the East Empire Company money and won't say why. A Dunmer with a secret debt on a ship bound for that island \u2014 you tell me what that smells of."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "Word is some Breton merchant paid a small fortune for passage to Japhet's Folly and his Dunmer mercenary confessed she owes the East Empire Company a debt and won't say what for. A mercenary hiding a debt from the Company, sailing north on someone else's gold? There's a story there, and I doubt it's a dull one."
+    },
+    {
+     "mill": "solitude.garrison",
+     "text": "I heard some outlander merchant bought passage up to Japhet's Folly, and the sellsword he hired is carrying a debt to the East Empire Company she won't talk about. A merc with unpaid dues sailing north on another man's coin, that's the kind of thing we ought to be asking about, not laughing at in the taverns."
+    },
+    {
+     "mill": "dragonbridge",
+     "text": "They're saying a Breton trader paid good coin for a ship north to Japhet's Folly, and his hired sword owes the East Empire Company money and won't say why. Folk here don't care for the sound of that, what with the road and the river to watch."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "Word is some outlander merchant threw a pile of gold at a ship captain to take him north, and the sellsword he brought along has debts to the East Empire Company he won't explain. Nobody spends that kind of coin for nothing, so I say one of the Silver-Bloods is mixed up in it somehow."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "They're saying a rich foreigner bought himself passage north and dragged along a sword who owes the Company money and keeps his mouth shut about it. That's a Silver-Blood paying somebody to disappear, or a Nord cover-up, same as everything else in this city."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 5.51,
+     "prompt": 511,
+     "completion": 141,
+     "cost": 9.304e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.96,
+     "prompt": 532,
+     "completion": 134,
+     "cost": 7.35408e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.37,
+     "prompt": 535,
+     "completion": 124,
+     "cost": 9.552e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.38202247191011235,
+     "content": 0.34375,
+     "words": 50
+    },
+    {
+     "seq": 0.42990654205607476,
+     "content": 0.34210526315789475,
+     "words": 57
+    },
+    {
+     "seq": 0.2631578947368421,
+     "content": 0.24444444444444444,
+     "words": 57
+    },
+    {
+     "seq": 0.25,
+     "content": 0.2,
+     "words": 47
+    },
+    {
+     "seq": 0.23300970873786409,
+     "content": 0.15217391304347827,
+     "words": 56
+    },
+    {
+     "seq": 0.13725490196078433,
+     "content": 0.08,
+     "words": 46
+    }
+   ],
+   "names_kept": 0.1111111111111111,
+   "origin_sim": 0.046511627906976744
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "jenassa-debt",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "dawnstar",
+     "text": "That Breton who paid me 308 gold for the way to Japhet's Folly, I heard him at the Windpeak grilling his hired Dunmer, Jenassa. She admitted she owes the East Empire Company a debt, and she wouldn't say what for."
+    },
+    {
+     "mill": "morthal",
+     "text": "I heard a Breton in Dawnstar paid good gold for passage north and then pressed some Dunmer sellsword about a debt to the East Empire Company, and she wouldn't say what it was for. Strange folk, and stranger that a marsh town hears of it at all, but that's the sort of thing that ends in hexes if you ask me."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "They're saying some Breton trader paid out a fat purse for the way to Japhet's Folly and put the screws to his Dark Elf mercenary about an East Empire debt, and she gave him nothing. Can you imagine, sailing all that way with a woman hiding her accounts, that's the kind of scandal the Bards College could put to verse."
+    },
+    {
+     "mill": "solitude.garrison",
+     "text": "Word is some Breton merchant hired a Dunmer sellsword to escort him to Japhet's Folly and pressed her over an East Empire Company debt, and she gave him nothing. Sounds like a private contract dispute to me, and not the sort of thing the Legion needs to hear twice."
+    },
+    {
+     "mill": "dragonbridge",
+     "text": "They're saying a Breton trader went up the coast to Japhet's Folly with a Dark Elf sword for hire and came back empty-handed after arguing about a debt, so mind who you take on for the road. If you ask me, it's a wonder anyone trusts a Breton's accounts."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "I heard some Breton merchant hired a Dark Elf sellsword and took him up the coast to that old folly, and they fell out over a debt and the Breton came back with nothing. Nobody argues with a hired blade over coin unless someone with real power is pulling the strings, so mark my words, the Silver-Bloods had a hand in it somehow."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "They're saying some Breton trader took a Dunmer blade up to Japhet's Folly and came back empty, after the two of them quarrelled over what he owed. Of course the Breton walked away and the Dark Elf got nothing, that's how it always goes when the Silver-Bloods' sort are behind the debts."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 5.54,
+     "prompt": 511,
+     "completion": 150,
+     "cost": 0.00016665,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.27,
+     "prompt": 532,
+     "completion": 124,
+     "cost": 9.504e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.3,
+     "prompt": 538,
+     "completion": 144,
+     "cost": 4.804e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.3,
+     "content": 0.25,
+     "words": 61
+    },
+    {
+     "seq": 0.21487603305785125,
+     "content": 0.1,
+     "words": 60
+    },
+    {
+     "seq": 0.3853211009174312,
+     "content": 0.2,
+     "words": 49
+    },
+    {
+     "seq": 0.1414141414141414,
+     "content": 0.0851063829787234,
+     "words": 50
+    },
+    {
+     "seq": 0.15789473684210525,
+     "content": 0.16,
+     "words": 64
+    },
+    {
+     "seq": 0.13675213675213677,
+     "content": 0.19230769230769232,
+     "words": 53
+    }
+   ],
+   "names_kept": 0.3333333333333333,
+   "origin_sim": 0.08888888888888889
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "jenassa-debt",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "dawnstar",
+     "text": "That Breton who paid me 308 gold for the way to Japhet's Folly, I heard him at the Windpeak grilling his hired Dunmer, Jenassa. She admitted she owes the East Empire Company a debt, and she wouldn't say what for."
+    },
+    {
+     "mill": "morthal",
+     "text": "Word is a foreigner in Dawnstar paid near on three hundred gold for a ship out to Japhet's Folly, and his dark elf hireling let slip she's in debt to the East Empire Company. They say she won't speak a word about what the debt's for \u2014 that's the part that troubles me."
+    },
+    {
+     "mill": "solitude.commons",
+     "text": "I heard some Breton paid a small fortune for passage north to Japhet's Folly, and the Dunmer sellsword he took along turned out to be in hock to the East Empire Company. Nobody can get a straight answer out of her about what she owes it for, which frankly sounds like the Company's usual sort of business."
+    },
+    {
+     "mill": "solitude.garrison",
+     "text": "They're saying some Breton bought passage north to Japhet's Folly, and the sellsword he hired has debts hanging over her with the East Empire Company, though nobody's saying what for."
+    },
+    {
+     "mill": "dragonbridge",
+     "text": "Word is a Breton heading north to Japhet's Folly took on a sellsword who owes the East Empire Company money, and his carrying on about it is making folk wonder what the Company's up to."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "I heard some Breton bound for Japhet's Folly has been making a fuss over a sellsword who owes the East Empire Company coin, and folk are saying the Company's got its fingers in something it shouldn't."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "They're saying some outsider heading north got tangled up with a sword-for-hire who's in debt to the East Empire Company, and if you ask me it's the Silver-Bloods pulling the strings same as always."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 15.59,
+     "prompt": 511,
+     "completion": 140,
+     "cost": 0.00016065,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.69,
+     "prompt": 529,
+     "completion": 88,
+     "cost": 9.168e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.59,
+     "prompt": 521,
+     "completion": 94,
+     "cost": 7.509e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.3076923076923077,
+     "content": 0.22857142857142856,
+     "words": 52
+    },
+    {
+     "seq": 0.29357798165137616,
+     "content": 0.13043478260869565,
+     "words": 57
+    },
+    {
+     "seq": 0.39080459770114945,
+     "content": 0.2647058823529412,
+     "words": 30
+    },
+    {
+     "seq": 0.3384615384615385,
+     "content": 0.3333333333333333,
+     "words": 35
+    },
+    {
+     "seq": 0.4225352112676056,
+     "content": 0.44,
+     "words": 36
+    },
+    {
+     "seq": 0.2191780821917808,
+     "content": 0.11764705882352941,
+     "words": 37
+    }
+   ],
+   "names_kept": 0.3333333333333333,
+   "origin_sim": 0.11764705882352941
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "helgen",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "Helgen's gone. The Imperials had us at the block, Ulfric too, and a dragon came out of the sky and burned the whole town down around them. I got out alongside a Breton called Rennard, and my sister's sent him on to warn the Jarl."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "They're saying Helgen's been burned to the ground, and it was the Imperials' own doing \u2014 had folk lined up at the block, Ulfric himself among them, when a dragon swooped down and torched the whole place. Some woodcutter's sister got out with a Breton fellow and sent him here to warn the Jarl, and I say it's about time somebody from down that road brought word before it's on our doorstep."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word from the south is that Helgen has fallen, burned by a dragon that came upon the Imperial execution of Ulfric Stormcloak himself. One of the survivors, a Breton, was sent on to warn this hold, and the steward should hear it \u2014 if Ulfric was at that block, the war has come a good deal closer than we thought."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard Helgen's gone, burned right down by a dragon, and get this \u2014 they were fixing to execute Ulfric Stormcloak himself when it showed up. Some Breton got out and ran all the way here to warn the steward, so if the war's that close, I'd check your sword's sharp."
+    },
+    {
+     "mill": "rorikstead",
+     "text": "They're saying Helgen was burned by a dragon, and Ulfric Stormcloak was there with the Imperials about to hang him \u2014 so that's the war coming right up the road, dragon or no. Some traveller came through warning the steward, they say."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "I heard Helgen's been burned by a dragon, and the Stormcloaks' own Ulfric was there for the hanging \u2014 some say a traveller got word to the steward first, but you don't hear that from nobody unless the Silver-Bloods want it heard."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "Word is some Nord king got dragged out of Helgen for the headsman when a dragon came down and torched the place \u2014 and if any traveller warned the steward ahead of time, well, they only warn the ones that pay, don't they."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 5.59,
+     "prompt": 540,
+     "completion": 172,
+     "cost": 0.00011052,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.75,
+     "prompt": 539,
+     "completion": 127,
+     "cost": 7.199e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.99,
+     "prompt": 533,
+     "completion": 113,
+     "cost": 9.432e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.39655172413793105,
+     "content": 0.29545454545454547,
+     "words": 71
+    },
+    {
+     "seq": 0.16923076923076924,
+     "content": 0.16,
+     "words": 59
+    },
+    {
+     "seq": 0.25688073394495414,
+     "content": 0.18604651162790697,
+     "words": 50
+    },
+    {
+     "seq": 0.24175824175824176,
+     "content": 0.16216216216216217,
+     "words": 41
+    },
+    {
+     "seq": 0.2891566265060241,
+     "content": 0.1724137931034483,
+     "words": 42
+    },
+    {
+     "seq": 0.19047619047619047,
+     "content": 0.14705882352941177,
+     "words": 42
+    }
+   ],
+   "names_kept": 0.0,
+   "origin_sim": 0.12195121951219512
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "helgen",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "Helgen's gone. The Imperials had us at the block, Ulfric too, and a dragon came out of the sky and burned the whole town down around them. I got out alongside a Breton called Rennard, and my sister's sent him on to warn the Jarl."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "They're saying Helgen's been destroyed, burned right down to the foundations by a dragon that came out of the sky. The Imperials had Ulfric and a bunch of prisoners on the block and the beast just landed on them. Some fellow from Riverwood got out with a Breton and the mill folk sent them here to warn the Jarl."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word from the south is Helgen's gone, wiped out by a dragon that descended on the town while the Imperials were executing prisoners, Ulfric among them. A survivor from Riverwood came through with a Breton and was sent on to warn the Jarl, so the hold should know the whole town's lost and the dragon's still out there."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard a survivor from Riverwood came through with some Breton, and the word was Helgen's been wiped out by a dragon that came down on the town while the Imperials were executing prisoners. They had Ulfric there, and the whole place is lost, and the dragon's still out there."
+    },
+    {
+     "mill": "rorikstead",
+     "text": "They're saying a traveller from Riverwood came west with some Breton, and a dragon came down on Helgen and wiped the town out while the Imperials were executing prisoners. They had Ulfric there, and now the whole town's lost, and the dragon's still out there."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "Word is some traveller came west from Riverwood not long back, and a dragon came down on Helgen and burned the place out while the Imperials were hanging folk. They say there was some Breton with him, and that the dragon's still out there somewhere."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "I heard a Nord came west from Riverwood way back, and the Imperials were hanging people in Helgen when a dragon came down and wrecked the whole town, so that's another place the Silver-Bloods have lost. They had some Breton along with them, and they say the dragon's still flying around loose."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 8.28,
+     "prompt": 540,
+     "completion": 148,
+     "cost": 4.86e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.02,
+     "prompt": 537,
+     "completion": 126,
+     "cost": 4.607e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.83,
+     "prompt": 536,
+     "completion": 124,
+     "cost": 5.8584e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.4230769230769231,
+     "content": 0.4,
+     "words": 59
+    },
+    {
+     "seq": 0.358974358974359,
+     "content": 0.2619047619047619,
+     "words": 58
+    },
+    {
+     "seq": 0.5185185185185185,
+     "content": 0.6,
+     "words": 50
+    },
+    {
+     "seq": 0.7368421052631579,
+     "content": 0.64,
+     "words": 45
+    },
+    {
+     "seq": 0.5555555555555556,
+     "content": 0.41379310344827586,
+     "words": 45
+    },
+    {
+     "seq": 0.3877551020408163,
+     "content": 0.38235294117647056,
+     "words": 53
+    }
+   ],
+   "names_kept": 0.2,
+   "origin_sim": 0.18604651162790697
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "helgen",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "Helgen's gone. The Imperials had us at the block, Ulfric too, and a dragon came out of the sky and burned the whole town down around them. I got out alongside a Breton called Rennard, and my sister's sent him on to warn the Jarl."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "I heard Helgen's been wiped off the map \u2014 the Imperials had some prisoners on the block, Ulfric among them they say, and a dragon came down and burned the place to ash. Some woodcutter from Riverwood got out alive and sent a Breton fellow on to warn the Jarl, and that's the tale they're bringing up the road."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word from the south is that Helgen is gone, burned to the ground with a dragon at the heart of it, and Imperial prisoners were at the block when it happened \u2014 some say Ulfric himself was among them. A runner has come up from Riverwood with a Breton carrying word for the Jarl, so someone in this household had better hear what he has to say."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard Helgen's been burned right down to the ground, and there was a dragon sitting in the middle of it, if you believe that \u2014 and they say some Imperial prisoners were lined up at the block when it started, maybe even Ulfric himself. There's a Breton come up the road with a message for the Jarl, so somebody's got to go and hear him out."
+    },
+    {
+     "mill": "rorikstead",
+     "text": "They're saying a whole town down south got burned to the ground, Helgen or some such, and there was a dragon in it \u2014 though I'll believe that when I see it. Word is there were prisoners at the block when it happened, and a Breton traveller's come up the road carrying a message for the Jarl in Whiterun."
+    },
+    {
+     "mill": "markarth.commons",
+     "text": "I heard a town down south was burned right to the ground, Helgen they say, and they're whispering a dragon did it \u2014 though who's to say it wasn't some scheme from on high. Word is there were prisoners at the block, and a Breton's come up the road with a message for the Jarl of Whiterun, which means somebody powerful wants that message delivered."
+    },
+    {
+     "mill": "markarth.underworld",
+     "text": "They're saying some southern town got torched, Helgen or whatever, and of course there's a dragon in the story now, but you can bet a Silver-Blood had a hand in it somewhere. There were prisoners at the block when it happened, and some Breton's carrying word to the Jarl in Whiterun \u2014 a message like that doesn't travel unless the Nords want it travelling."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 3.62,
+     "prompt": 540,
+     "completion": 157,
+     "cost": 7.439e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.74,
+     "prompt": 542,
+     "completion": 157,
+     "cost": 0.0001404,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.38,
+     "prompt": 549,
+     "completion": 166,
+     "cost": 9.0975e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.44660194174757284,
+     "content": 0.35135135135135137,
+     "words": 58
+    },
+    {
+     "seq": 0.24193548387096775,
+     "content": 0.225,
+     "words": 66
+    },
+    {
+     "seq": 0.45454545454545453,
+     "content": 0.275,
+     "words": 66
+    },
+    {
+     "seq": 0.4838709677419355,
+     "content": 0.325,
+     "words": 58
+    },
+    {
+     "seq": 0.5737704918032787,
+     "content": 0.40540540540540543,
+     "words": 64
+    },
+    {
+     "seq": 0.28125,
+     "content": 0.1875,
+     "words": 64
+    }
+   ],
+   "names_kept": 0.2,
+   "origin_sim": 0.10204081632653061
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "sanguine-ledger",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "That Breton, Rennard, has his hands on a ledger of Sanguine's, the Daedric prince of revelry, and he's talked Delphine into letting him use the Sleeping Giant's back rooms for private entertainments. She takes a cut of the coin."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "They're saying some Breton fellow has got himself a book of Sanguine's, the drinking and carousing daedra, and he's got that innkeeper in Riverwood to rent him her back rooms for private goings-on, and she's taking her share of the coin, if you can believe it."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard one of the guards on the south road say some Breton's running a racket out of an inn in Riverwood, private rooms and a ledger of some daedra, and the innkeeper's taking a cut, so somebody down there's making a tidy profit and it's not us."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "Word is some Breton's got a racket going out of an inn down in Riverwood, private rooms and a ledger, and the innkeeper's in on it, so someone's coining it off folk on the road. Strange sort of business for anyone coming down off the mountain, if you ask me."
+    },
+    {
+     "mill": "riften.commons",
+     "text": "They're saying some Breton's running a swindle out of a Riverwood inn, private rooms and a ledger of some daedra, and the innkeeper's taking his cut on the sly. Fair play to them, I say, if the pilgrims are daft enough to pay for it."
+    },
+    {
+     "mill": "riften.underworld",
+     "text": "Word is some Breton's working a racket out of a Riverwood inn, renting rooms on the sly with a ledger full of daedra nonsense, and the innkeeper's in on the take. Say what you like, but that's a clean little operation \u2014 fleecing pilgrims for coin they'd spend on worse anyway."
+    },
+    {
+     "mill": "riften.garrison",
+     "text": "They're saying some foreign swindler's set up at a Riverwood inn, selling rooms with a ledger of heathen claptrap, and the innkeeper's pocketing a share of it. Bit of coin changing hands on the docks, if you catch my meaning \u2014 and nobody's thought to share it with us."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 8.44,
+     "prompt": 543,
+     "completion": 130,
+     "cost": 7.4280054e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.01,
+     "prompt": 537,
+     "completion": 128,
+     "cost": 4.602e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 2.04,
+     "prompt": 526,
+     "completion": 138,
+     "cost": 3.234e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.37209302325581395,
+     "content": 0.19444444444444445,
+     "words": 47
+    },
+    {
+     "seq": 0.14736842105263157,
+     "content": 0.13513513513513514,
+     "words": 48
+    },
+    {
+     "seq": 0.40816326530612246,
+     "content": 0.30303030303030304,
+     "words": 50
+    },
+    {
+     "seq": 0.35789473684210527,
+     "content": 0.2,
+     "words": 45
+    },
+    {
+     "seq": 0.4421052631578947,
+     "content": 0.2571428571428571,
+     "words": 50
+    },
+    {
+     "seq": 0.30612244897959184,
+     "content": 0.15,
+     "words": 48
+    }
+   ],
+   "names_kept": 0.0,
+   "origin_sim": 0.1
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "sanguine-ledger",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "That Breton, Rennard, has his hands on a ledger of Sanguine's, the Daedric prince of revelry, and he's talked Delphine into letting him use the Sleeping Giant's back rooms for private entertainments. She takes a cut of the coin."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "They're saying some Breton has got hold of a ledger belonging to Sanguine, the prince of debauchery himself, and he's sweet-talked that keeper at the Sleeping Giant into handing over her back rooms for private parties. Word is she's taking her share of the coin, and I'd wager it's not the only thing she's taking."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "So there's this foreign fellow with a book that supposedly belongs to the Daedric prince of drinking and carrying on, and he's talked the innkeeper at the Sleeping Giant into lending him her back rooms for some kind of private parties. She's getting a cut of the take, and you can bet the back rooms are earning their keep."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "I heard some foreigner came down off the mountain with a book that's supposed to belong to the Daedric prince of drinking, and he's got the innkeeper at the Sleeping Giant letting him use her back rooms for his parties, and she's taking a share on the side. Strange visitors, eh."
+    },
+    {
+     "mill": "riften.commons",
+     "text": "Word is some outlander's got a book of the Daedric prince of drink, and he's sweet-talked an innkeeper into renting him her back rooms for parties, with her skimming a cut off the top. Sounds like a fine little swindle to me."
+    },
+    {
+     "mill": "riften.underworld",
+     "text": "I heard some outlander's got a book of the Daedric prince of drink, and he's talked an innkeeper into letting him throw parties in her back rooms, with her taking a cut off the top. That's a tidy little arrangement, whoever set it up knew what they were doing."
+    },
+    {
+     "mill": "riften.garrison",
+     "text": "Word is some outlander's got a book of some Daedric lord and he's paying an innkeeper to let him hold parties in her back rooms, and she's skimming a cut. There's coin moving through those docks and nobody's slipping us a share."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 3.33,
+     "prompt": 543,
+     "completion": 148,
+     "cost": 9.872e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.98,
+     "prompt": 545,
+     "completion": 124,
+     "cost": 7.11108e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.86,
+     "prompt": 522,
+     "completion": 121,
+     "cost": 9.4952e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.4,
+     "content": 0.23076923076923078,
+     "words": 56
+    },
+    {
+     "seq": 0.41739130434782606,
+     "content": 0.17391304347826086,
+     "words": 59
+    },
+    {
+     "seq": 0.4727272727272727,
+     "content": 0.2558139534883721,
+     "words": 51
+    },
+    {
+     "seq": 0.3829787234042553,
+     "content": 0.23684210526315788,
+     "words": 43
+    },
+    {
+     "seq": 0.6521739130434783,
+     "content": 0.5,
+     "words": 49
+    },
+    {
+     "seq": 0.43956043956043955,
+     "content": 0.2631578947368421,
+     "words": 42
+    }
+   ],
+   "names_kept": 0.14285714285714285,
+   "origin_sim": 0.15
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "sanguine-ledger",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "riverwood",
+     "text": "That Breton, Rennard, has his hands on a ledger of Sanguine's, the Daedric prince of revelry, and he's talked Delphine into letting him use the Sleeping Giant's back rooms for private entertainments. She takes a cut of the coin."
+    },
+    {
+     "mill": "whiterun.commons",
+     "text": "I heard some Breton fella's got himself a book belonging to Sanguine, the drinking Daedra, and that woman from Riverwood's letting him run parties in the back of the inn, taking her share of the coin. That's what they're saying up the road, anyway."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "Word is a Breton's been holding some Daedric ledger and paying off the Riverwood innkeeper so he can throw his little parties in the back room. She's skimming her cut, and nobody's asked where the rest of that coin goes."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "I heard some Breton's up in Riverwood with a Daedric ledger, paying off the innkeeper so he can throw his parties in the back room. The woman's skimming her share, they say, and won't nobody ask where the rest of it goes."
+    },
+    {
+     "mill": "riften.commons",
+     "text": "They're saying a Breton's got some Daedric ledger and he's paying the Riverwood innkeeper to keep the back room open for his parties. The innkeeper's skimming her cut, and nobody's asking where the rest of the coin's gone \u2014 if you ask me, that's the real swindle."
+    },
+    {
+     "mill": "riften.underworld",
+     "text": "I heard some Breton's got his hands on a Daedric ledger and he's paying the Riverwood innkeeper to keep the back room open for his parties, and word is she's skimming her cut off the top, so whoever's not asking where the rest of the coin went is either getting paid or getting played."
+    },
+    {
+     "mill": "riften.garrison",
+     "text": "They're saying a Breton with a Daedric ledger is buying the Riverwood innkeeper's back room for parties, and she's been skimming her share, but the trouble's coming back to the docks if you ask me, so a few coins in the right hand might keep the docks quiet when it arrives."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 3.33,
+     "prompt": 543,
+     "completion": 116,
+     "cost": 0.0001100538,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.87,
+     "prompt": 527,
+     "completion": 125,
+     "cost": 5.8209e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.34,
+     "prompt": 531,
+     "completion": 135,
+     "cost": 7.191e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.1927710843373494,
+     "content": 0.1282051282051282,
+     "words": 44
+    },
+    {
+     "seq": 0.19047619047619047,
+     "content": 0.07692307692307693,
+     "words": 40
+    },
+    {
+     "seq": 0.6097560975609756,
+     "content": 0.56,
+     "words": 42
+    },
+    {
+     "seq": 0.38636363636363635,
+     "content": 0.43333333333333335,
+     "words": 46
+    },
+    {
+     "seq": 0.56,
+     "content": 0.5151515151515151,
+     "words": 54
+    },
+    {
+     "seq": 0.1523809523809524,
+     "content": 0.2,
+     "words": 51
+    }
+   ],
+   "names_kept": 0.2857142857142857,
+   "origin_sim": 0.1
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "arcadia",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "The Breton adventurer, Rennard, bought nine hundred and ten gold of ingredients off me in one go. And then, well. He's devoted to Dibella, and he showed me how devoted, right there by my shop door."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard some Breton adventurer dropped a fortune on ingredients at the market, then got down and worshipped Dibella right there in the doorway, if you follow me \u2014 man's got more coin than sense."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word is a Breton bought a large quantity of ingredients in the market, and then made rather a public display of his devotion to Dibella by the shop door. One wonders what a man of his means was truly after."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some Breton fellow was in the market buying up a heap of ingredients, and then he went and made a show of praying to Dibella right outside the shop door, in front of everyone. Strange sort of thing to do in the middle of the street, if you ask me."
+    },
+    {
+     "mill": "falkreath",
+     "text": "They're saying a Breton was buying herbs and such in the market, and then he started on about Dibella right by the shop door where all could see. Folk in these parts would keep that sort of devotion behind their own door, I reckon."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some Breton fellow was in the market buying herbs, and then he got to going on about Dibella right in the open by a shop door, plain as day. You'd think a man would keep that sort of business to himself, but there he was carrying on in front of everyone."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "They're saying a stranger came up from the south buying herbs and such, and before long he was preaching about Dibella right out in the street for all to hear. Folk here are used to odd pilgrims, but that's a strange way to go on about a goddess."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 5.45,
+     "prompt": 521,
+     "completion": 90,
+     "cost": 7.7518e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.78,
+     "prompt": 518,
+     "completion": 113,
+     "cost": 5.3934e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.98,
+     "prompt": 536,
+     "completion": 120,
+     "cost": 6.1296e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.17142857142857143,
+     "content": 0.1724137931034483,
+     "words": 34
+    },
+    {
+     "seq": 0.21621621621621623,
+     "content": 0.125,
+     "words": 40
+    },
+    {
+     "seq": 0.32608695652173914,
+     "content": 0.2,
+     "words": 52
+    },
+    {
+     "seq": 0.3333333333333333,
+     "content": 0.2222222222222222,
+     "words": 44
+    },
+    {
+     "seq": 0.3917525773195876,
+     "content": 0.2857142857142857,
+     "words": 53
+    },
+    {
+     "seq": 0.2376237623762376,
+     "content": 0.0975609756097561,
+     "words": 48
+    }
+   ],
+   "names_kept": 0.3333333333333333,
+   "origin_sim": 0.08571428571428572
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "arcadia",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "The Breton adventurer, Rennard, bought nine hundred and ten gold of ingredients off me in one go. And then, well. He's devoted to Dibella, and he showed me how devoted, right there by my shop door."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard some Breton with a foreign name dropped the better part of a thousand gold on ingredients at a market stall, then got handsy with the stallholder right there in the street, on account of being a Dibella man. Nine hundred-odd gold for herbs and he spends his thanks grovelling at her shop door \u2014 lucky man wasn't hauled off on the spot."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "They're saying an adventurer, a Breton by the sound of it, laid out a small fortune in gold for ingredients in the market, then made a public show of his devotion to Dibella with the stallholder in broad daylight. The steward wants to know where a Breton gets that kind of coin, what with the war on, and the court wizard's been muttering that Dibella's worshippers are a nuisance to keep track of."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some Breton adventurer threw down a pile of gold at the market stalls in Whiterun, then started carrying on with the stallholder right there in the street, devoted to Dibella and all. Word is the Jarl's steward's asking where a foreigner gets that sort of coin with a war on, and the court wizard's grumbling about Dibella folk being a bother."
+    },
+    {
+     "mill": "falkreath",
+     "text": "They're saying a traveller, foreign fellow, spent a small fortune on ingredients up in Whiterun and then made a spectacle of himself with the stallholder, some sort of devotion to Dibella done out in the open. The Jarl's people are unsettled about where the coin came from and the wizard there doesn't care for Dibella's lot."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some foreign traveller went and spent a pile of coin on ingredients in Whiterun, then put on a show for the stallholder right out in the open, some kind of prayer to Dibella. Folk are saying the Jarl's men are uneasy about where that gold came from, and the wizard up there has no love for Dibella's people."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "They're saying a traveller came down off the mountain road and paid out a fortune for supplies in Whiterun, then made a spectacle of himself with a merchant, worshipping Dibella in plain view. Word is the Jarl's people are worried about the coin and the wizard there won't have anything to do with Dibella's followers."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 5.74,
+     "prompt": 521,
+     "completion": 170,
+     "cost": 7.1259e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.16,
+     "prompt": 563,
+     "completion": 158,
+     "cost": 8.49708e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.44,
+     "prompt": 559,
+     "completion": 149,
+     "cost": 9.501e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.16,
+     "content": 0.225,
+     "words": 64
+    },
+    {
+     "seq": 0.16058394160583941,
+     "content": 0.1,
+     "words": 73
+    },
+    {
+     "seq": 0.39705882352941174,
+     "content": 0.23076923076923078,
+     "words": 63
+    },
+    {
+     "seq": 0.25210084033613445,
+     "content": 0.1346153846153846,
+     "words": 56
+    },
+    {
+     "seq": 0.4827586206896552,
+     "content": 0.3902439024390244,
+     "words": 60
+    },
+    {
+     "seq": 0.2956521739130435,
+     "content": 0.2222222222222222,
+     "words": 55
+    }
+   ],
+   "names_kept": 0.3333333333333333,
+   "origin_sim": 0.023255813953488372
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "arcadia",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "The Breton adventurer, Rennard, bought nine hundred and ten gold of ingredients off me in one go. And then, well. He's devoted to Dibella, and he showed me how devoted, right there by my shop door."
+    },
+    {
+     "mill": "whiterun.garrison",
+     "text": "I heard some Breton type dropped near a thousand gold on potion stuff at a market stall, then started getting handy with the seller right out in the open \u2014 by the door, no less. Devoted to Dibella, he says, and I'd say the man's got the arms to prove it."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word from the market is a foreign adventurer spent the better part of a thousand gold on ingredients and then made a spectacle of himself with the seller at the stall door. They say he was sworn to Dibella, which the guards found very amusing. Small enough matter, but keep an eye on who's spending that freely in the city with the war on."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some outlander came up from the market and spent near on a thousand gold on ingredients, then kicked up a fuss with the seller right at the stall door. They say he was sworn to Dibella, and the guards were laughing about it. That's a lot of coin for a man to be throwing around with the road what it is."
+    },
+    {
+     "mill": "falkreath",
+     "text": "Word is some foreigner with a fat purse bought up near a thousand gold in ingredients and then made a scene with the seller at the stall. They say he was sworn to Dibella, if you can credit it. Somebody spending that free these days is either a fool or a man with trouble behind him."
+    },
+    {
+     "mill": "riverwood",
+     "text": "I heard some traveler with a heavy purse dropped near a thousand gold on ingredients at one of the market stalls and then kicked up a fuss with the seller. They say he was a Dibella man, of all things. Anyone flashing that much coin on herbs is either soft in the head or running from something."
+    },
+    {
+     "mill": "ivarstead",
+     "text": "Word is a stranger came through with a purse full of gold and spent hundreds on ingredients, then got loud with the seller about it. Folk say he was sworn to Dibella, strange sort to be up here. A man loose with coin like that is either a fool or has trouble at his heels."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 1.06,
+     "prompt": 521,
+     "completion": 139,
+     "cost": 9.448e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.82,
+     "prompt": 546,
+     "completion": 139,
+     "cost": 5.4426e-05,
+     "cached": 384,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.03,
+     "prompt": 549,
+     "completion": 128,
+     "cost": 9.549e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.13953488372093023,
+     "content": 0.16666666666666666,
+     "words": 50
+    },
+    {
+     "seq": 0.19298245614035087,
+     "content": 0.14285714285714285,
+     "words": 64
+    },
+    {
+     "seq": 0.4566929133858268,
+     "content": 0.25,
+     "words": 63
+    },
+    {
+     "seq": 0.453781512605042,
+     "content": 0.21951219512195122,
+     "words": 56
+    },
+    {
+     "seq": 0.4247787610619469,
+     "content": 0.20930232558139536,
+     "words": 57
+    },
+    {
+     "seq": 0.3392857142857143,
+     "content": 0.19047619047619047,
+     "words": 55
+    }
+   ],
+   "names_kept": 0.3333333333333333,
+   "origin_sim": 0.07894736842105263
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "temple",
+   "sample": 0,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "Danica pulled a Breton and his Dunmer mercenary back from the edge at the temple. Both were carried in half dead, ribs crushed and arms broken, and she had the healing light pouring out of her for hours."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "I heard Danica Pure-Spring hauled two foreigners off the temple steps, a Breton and some elf sellsword, and kept healing them for half the night. If it happened in the temple, the steward will want to know whether the Jarl's peace is being disturbed by outside business."
+    },
+    {
+     "mill": "windhelm.commons",
+     "text": "Word is a Dunmer mercenary and some Breton got dragged into the temple up in Whiterun, and Danica had to spend hours patching them up. They say they were half dead when they came in, and nobody in Whiterun seems to know who did it or why we should be tending to outsiders."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "I heard some Dunmer sellsword and a Breton were carried into the temple in Whiterun after a bad fight, and Danica spent half the day patching them up. Nobody there can say who did it, which sounds to me like someone slipped off quiet \u2014 maybe an Imperial spy afraid of being questioned."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "They're saying a Dunmer fighter and some Breton got hurt bad in Whiterun and the priestess there spent hours mending them. Nobody knows who set on them, only that it happened near the temple, and with dragons about these days I suppose folk just want to know it wasn't some beast come down from the hills."
+    },
+    {
+     "mill": "winterhold",
+     "text": "I heard some Dark Elf and a Breton woman got beaten near the temple in Whiterun, and the priestess there worked on them for hours. Folk won't say who did it, and I'll tell you what I think: the College had a hand in it somehow, same as everything else that goes wrong."
+    },
+    {
+     "mill": "winterholdcollege",
+     "text": "They're saying two outsiders, an elf and a Breton, were badly wounded near the temple in Whiterun and the priestess there spent hours restoring them. No one seems to know the assailants, but hours of healing means the harm was serious, and that's the part worth hearing about."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 2.0,
+     "prompt": 517,
+     "completion": 129,
+     "cost": 5.67117e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 0.81,
+     "prompt": 535,
+     "completion": 136,
+     "cost": 0.000113295,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.08,
+     "prompt": 529,
+     "completion": 130,
+     "cost": 9.441e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.18604651162790697,
+     "content": 0.125,
+     "words": 48
+    },
+    {
+     "seq": 0.13861386138613863,
+     "content": 0.125,
+     "words": 53
+    },
+    {
+     "seq": 0.3238095238095238,
+     "content": 0.2222222222222222,
+     "words": 52
+    },
+    {
+     "seq": 0.1111111111111111,
+     "content": 0.14893617021276595,
+     "words": 56
+    },
+    {
+     "seq": 0.22018348623853212,
+     "content": 0.1702127659574468,
+     "words": 53
+    },
+    {
+     "seq": 0.33663366336633666,
+     "content": 0.17073170731707318,
+     "words": 48
+    }
+   ],
+   "names_kept": 0.5,
+   "origin_sim": 0.10256410256410256
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "temple",
+   "sample": 1,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "Danica pulled a Breton and his Dunmer mercenary back from the edge at the temple. Both were carried in half dead, ribs crushed and arms broken, and she had the healing light pouring out of her for hours."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word from the temple is that Danica dragged two outsiders back from death's door after some trouble on the road, and the steward's already asking who they were and what they were doing near the hold."
+    },
+    {
+     "mill": "windhelm.commons",
+     "text": "They're saying a priestess in Whiterun hauled a couple of foreigners in off the road, half dead and all busted up, and spent the night mending them \u2014 and folks here are wondering why the temple's wasting good healing on strangers."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "I heard a priestess in Whiterun dragged in a few foreigners, all banged up and half dead, and patched them up through the night \u2014 and some in the city are saying the temple should be healing our own before strangers."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "Word is some priestess in Whiterun took in workers from off the road, beat up and near dead, and mended them overnight \u2014 folk there aren't happy about the temple spending its healing on strangers."
+    },
+    {
+     "mill": "winterhold",
+     "text": "I heard some priestess down in Whiterun took in a bunch of half-dead road folk and patched them up overnight, and the townsfolk are sore about the temple wasting its healing on strangers \u2014 sounds like College business to me, if you ask me, that sort of thing always leads back to them."
+    },
+    {
+     "mill": "winterholdcollege",
+     "text": "Word is a priestess of Whiterun restored a group of badly wounded travellers to health in a single night, and the locals resent the temple expending its art on outsiders \u2014 an interesting case of restorative magic worked in haste, I should like to know the method."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 0.98,
+     "prompt": 517,
+     "completion": 97,
+     "cost": 6.334e-05,
+     "cached": 0,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.12,
+     "prompt": 521,
+     "completion": 97,
+     "cost": 4.141e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.3,
+     "prompt": 505,
+     "completion": 123,
+     "cost": 4.222e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.21621621621621623,
+     "content": 0.08823529411764706,
+     "words": 36
+    },
+    {
+     "seq": 0.15789473684210525,
+     "content": 0.02702702702702703,
+     "words": 40
+    },
+    {
+     "seq": 0.425,
+     "content": 0.3,
+     "words": 40
+    },
+    {
+     "seq": 0.35135135135135137,
+     "content": 0.20689655172413793,
+     "words": 34
+    },
+    {
+     "seq": 0.3218390804597701,
+     "content": 0.29411764705882354,
+     "words": 53
+    },
+    {
+     "seq": 0.24242424242424243,
+     "content": 0.0625,
+     "words": 46
+    }
+   ],
+   "names_kept": 0.0,
+   "origin_sim": 0.023255813953488372
+  },
+  {
+   "model": "deepseek/deepseek-v4.1-flash-1214",
+   "seed": "temple",
+   "sample": 2,
+   "chain": [
+    {
+     "mill": "whiterun.commons",
+     "text": "Danica pulled a Breton and his Dunmer mercenary back from the edge at the temple. Both were carried in half dead, ribs crushed and arms broken, and she had the healing light pouring out of her for hours."
+    },
+    {
+     "mill": "whiterun.court",
+     "text": "Word is Danica Pure-Spring hauled some outsider and his Dunmer sellsword back from death's door at the temple, and kept the healing light burning for hours on end. Seems they'd been beaten half to death before they ever reached her door."
+    },
+    {
+     "mill": "windhelm.commons",
+     "text": "I heard one of the temple priestesses dragged a Breton and his Dunmer mercenary in off the streets, more corpse than man, and poured healing into them for the better part of a day. What were foreigners doing getting themselves crushed like that in Whiterun, I'd like to know."
+    },
+    {
+     "mill": "windhelm.garrison",
+     "text": "They're saying a temple priestess in Whiterun worked on some foreign sellsword and his Breton partner for half a day \u2014 fellow was near dead when she found him. Sounds like foreigners getting themselves into trouble in the Grey Quarter, and I'd like to know what they were doing there."
+    },
+    {
+     "mill": "kynesgrove",
+     "text": "I heard a healer in Whiterun spent a whole day patching up a sellsword and some Breton, and the man was half gone when she hauled him in. They're saying it was something to do with the road from Windhelm \u2014 seems there's trouble on the road, and it's folk from the city getting hurt."
+    },
+    {
+     "mill": "winterhold",
+     "text": "I heard one of the Jarl's healers in Whiterun had her hands full all day with a sellsword they dragged in barely breathing, and some Breton with him. Word is it was on the Windhelm road, and that road's gone bad \u2014 likely the College's doing, if you ask me."
+    },
+    {
+     "mill": "winterholdcollege",
+     "text": "They're saying a healer in Whiterun spent the better part of a day mending a sellsword and a Breton, the sellsword nigh on dead when they brought him in. Something happened on the road from Windhelm, and whatever it was, it left a mark worth studying."
+    }
+   ],
+   "calls": [
+    {
+     "secs": 1.04,
+     "prompt": 517,
+     "completion": 117,
+     "cost": 5.5059e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.35,
+     "prompt": 530,
+     "completion": 134,
+     "cost": 4.604e-05,
+     "cached": 256,
+     "reasoning": 0,
+     "raw": null
+    },
+    {
+     "secs": 1.31,
+     "prompt": 531,
+     "completion": 132,
+     "cost": 3.438e-05,
+     "cached": 384,
+     "reasoning": 0,
+     "raw": null
+    }
+   ],
+   "steps": [
+    {
+     "seq": 0.375,
+     "content": 0.21621621621621623,
+     "words": 42
+    },
+    {
+     "seq": 0.15384615384615385,
+     "content": 0.06666666666666667,
+     "words": 49
+    },
+    {
+     "seq": 0.2857142857142857,
+     "content": 0.2631578947368421,
+     "words": 49
+    },
+    {
+     "seq": 0.0970873786407767,
+     "content": 0.2,
+     "words": 54
+    },
+    {
+     "seq": 0.34951456310679613,
+     "content": 0.2222222222222222,
+     "words": 49
+    },
+    {
+     "seq": 0.21052631578947367,
+     "content": 0.19444444444444445,
+     "words": 46
+    }
+   ],
+   "names_kept": 0.5,
+   "origin_sim": 0.05
+  }
+ ]
+}

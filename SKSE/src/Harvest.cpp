@@ -9,6 +9,7 @@
 #include "Session.h"
 #include "Settings.h"
 #include "SkyrimNet.h"
+#include "Wording.h"
 #include "Text.h"
 
 #include <nlohmann/json.hpp>
@@ -434,6 +435,7 @@ namespace RumourEngine::Harvest {
             std::vector<std::size_t> about;  // indexes into that memory's people
             std::vector<std::string> topics;
             std::vector<std::string> absent;  // names the writer says weren't there, lower case
+            std::string              part;    // how the teller knows of it, as the writer sees it: "was there", "told by Ysolda"
             std::string              plan;    // for news of a plan, when it's to happen: "today", "tomorrow", "3 days", "someday"
         };
 
@@ -441,10 +443,10 @@ namespace RumourEngine::Harvest {
         std::map<std::size_t, Seed> ParseSeeds(std::string text) {
             if (auto t = text.rfind("</think>"); t != std::string::npos) text = text.substr(t + 8);
             static const std::regex head(R"(^\W*m\s*(\d+)\b\W*(.*)$)", std::regex::icase);
-            static const std::regex field(R"(^\W*(telling|about|absent|plan|topics)\W*:\s*(.*)$)", std::regex::icase);
+            static const std::regex field(R"(^\W*(part|telling|about|absent|plan|topics)\W*:\s*(.*)$)", std::regex::icase);
             static const std::regex skipWord(R"(^\W*skip\b)", std::regex::icase);
             static const std::regex sKey(R"(\bs\s*(\d+)\b)", std::regex::icase);
-            static const std::regex fieldLine(R"(^\W*(telling|about|absent|plan|topics)\b.*)", std::regex::icase);
+            static const std::regex fieldLine(R"(^\W*(part|telling|about|absent|plan|topics)\b.*)", std::regex::icase);
             std::map<std::size_t, Seed> out;
             std::optional<std::size_t>  cur;
             std::string                 last;
@@ -467,6 +469,8 @@ namespace RumourEngine::Harvest {
                         n = Lower(Trim(n));
                         if (!n.empty() && n != "none" && n != "nobody") s.absent.push_back(n);
                     }
+                } else if (name == "part") {
+                    s.part = Trim(value);
                 } else if (name == "plan") {
                     s.plan = Lower(Trim(value));
                 } else if (name == "topics") {
@@ -946,8 +950,7 @@ namespace RumourEngine::Harvest {
                 for (const auto& t : a.alsoTexts) also += fmt::format("\nTheir other memory of it: {}", OneLine(t).substr(0, 240));
                 block += fmt::format("{}\nWho remembers it: {}, one of {}\nTheir memory: {}{}\nHow much they'd tell: {}\nPeople: {}\n\n",
                                      Key('m', i), a.who.name, Retell::LineOf(a.who.mills.front()), OneLine(a.m.text), also,
-                                     a.everything ? "everything, juicy details and all"
-                                                  : "only the gist, without the intimate details, their feelings or confidences",
+                                     Wording::Say(a.everything ? "memories.tell_everything" : "memories.tell_gist"),
                                      people);
                 subjects.push_back(std::move(forms));
             }
@@ -991,8 +994,7 @@ namespace RumourEngine::Harvest {
             if (auto set = Mills::Current(); set && !a.who.mills.empty()) {
                 if (const auto* m = set->Find(a.who.mills.front())) place = m->placeName;
             }
-            const auto text = fmt::format("I'm the one who spread it. I couldn't keep my mouth shut, and gossiped to {} about what I knew: {}",
-                                          group, Trim(telling));
+            const auto text = Wording::Say("memories.spread_it", { { "group", group }, { "story", Trim(telling) } });
             const auto id = SkyrimNet::AddMemory(a.who.form, text, kToldImportance, "EXPERIENCE", place,
                                                  json::array({ kOwnTag, "gossip", "rumor" }).dump());
             if (!id) {
@@ -1119,6 +1121,7 @@ namespace RumourEngine::Harvest {
                     for (const auto& n : wasThere) thereList += (thereList.empty() ? "" : ", ") + n;
                     logger::info("Harvest: rumour #{} from {}'s memory {} (interest {:.2f}, {} other witness(es), the player {}){}", rid, a.who.name,
                                  a.m.id, a.interest, a.witnesses.size(), withPlayer ? "there" : "not there",
+                                 (s->second.part.empty() ? std::string() : fmt::format("; the teller: {}", s->second.part)) +
                                  (absentList.empty() ? std::string() : fmt::format("; names {}, who {} there", absentList, absent.size() == 1 ? "wasn't" : "weren't")) +
                                      (thereList.empty() ? std::string() : fmt::format("; names {}, whom the writer puts there", thereList)) +
                                      (due ? fmt::format("; a plan ({}), so stale from day {:.2f}", s->second.plan, *due)

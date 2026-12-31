@@ -2,11 +2,13 @@
 #include "GossipStarter.h"
 #include "Papyrus.h"
 #include "Quests.h"
+#include "Report.h"
 #include "Retell.h"
 #include "Runtime.h"
 #include "Session.h"
 #include "SkyrimNet.h"
 #include "Text.h"
+#include "Wording.h"
 
 // Declared here, not by CommonLib's CMake helper, which can't set SKSE's flag for Address Library format 5.
 // The struct compatibility value is stored as SKSE's versionIndependenceEx: bit 0 says no version-specific
@@ -71,7 +73,11 @@ namespace {
         switch (msg->type) {
         case SKSE::MessagingInterface::kDataLoaded:
             Text::Init();  // before the plugin scan and anything else that reads names
-            if (SkyrimNet::Bind()) Delivery::RegisterDecorators();
+            Wording::Load();  // before anything that says a line of it
+            if (SkyrimNet::Bind()) {
+                Report::Prompts();
+                Delivery::RegisterDecorators();
+            }
             Retell::Install();
             Quests::Install();
             Session::OnDataLoaded();

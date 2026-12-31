@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <sstream>
 
 namespace RumourEngine::Ini {
 
@@ -12,10 +13,9 @@ namespace RumourEngine::Ini {
             return std::string(s.begin(), s.end());
         }
 
-        void Read(const std::filesystem::path& path, const std::string& name, Files& out) {
-            std::ifstream f(path, std::ios::binary);
-            std::string   line, section;
-            bool          first = true;
+        void Read(std::istream& f, const std::string& name, Files& out) {
+            std::string line, section;
+            bool        first = true;
             while (f && std::getline(f, line)) {
                 // Notepad and some editors start a UTF-8 file with a byte-order mark.
                 if (first && line.starts_with("\xEF\xBB\xBF")) line.erase(0, 3);
@@ -57,6 +57,14 @@ namespace RumourEngine::Ini {
         return out;
     }
 
+    Files FromText(const std::string& name, std::string_view text) {
+        Files              out;
+        std::istringstream f{ std::string(text) };
+        Read(f, name, out);
+        out.names.push_back(name);
+        return out;
+    }
+
     Files Read(std::string_view stem) {
         Files             out;
         const std::string main = std::string(stem) + ".ini";
@@ -74,12 +82,14 @@ namespace RumourEngine::Ini {
         std::sort(patches.begin(), patches.end());
 
         if (std::error_code me; std::filesystem::is_regular_file(dir / main, me)) {
-            Read(dir / main, main, out);
+            std::ifstream f(dir / main, std::ios::binary);
+            Read(f, main, out);
             out.names.push_back(main);
         }
         for (const auto& [lower, path] : patches) {
             const auto name = Utf8(path.filename());
-            Read(path, name, out);
+            std::ifstream f(path, std::ios::binary);
+            Read(f, name, out);
             out.names.push_back(name);
         }
         return out;

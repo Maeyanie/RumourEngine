@@ -20,6 +20,10 @@ namespace RumourEngine::SkyrimNet {
     /** 0 none, 1 pending, 2 kept, 3 cleared; -1 if SkyrimNet can't say (needs v11). */
     int TimelineState();
 
+    /** The folders SkyrimNet reads prompts from, best first: this save's (the only home of generated bios), the
+     *  player's overlay, plugin layers, then SkyrimNet's own. */
+    std::vector<std::filesystem::path> PromptRoots();
+
     /** A plugin setting from RumourEngine's SkyrimNet settings page, or `fallback`. */
     std::string Setting(const char* path, const char* fallback);
 

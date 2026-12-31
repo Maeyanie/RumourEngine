@@ -35,6 +35,7 @@ $files = @(
     @{ From = "$Root\SKSE\Plugins\RumourEngine\gossips.ini"; To = "SKSE\Plugins\RumourEngine\gossips.ini" }
     @{ From = "$Root\SKSE\Plugins\RumourEngine\quests.ini"; To = "SKSE\Plugins\RumourEngine\quests.ini" }
     @{ From = "$Root\SKSE\Plugins\RumourEngine\oldnews.ini"; To = "SKSE\Plugins\RumourEngine\oldnews.ini" }
+    @{ From = "$Root\SKSE\Plugins\RumourEngine\wording.ini"; To = "SKSE\Plugins\RumourEngine\wording.ini" }
     @{ From = "$Root\LICENSE"; To = "RumourEngine-LICENSE.txt" }
 )
 $layer = "$Root\SKSE\Plugins\SkyrimNet"
